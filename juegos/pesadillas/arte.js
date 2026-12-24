@@ -320,21 +320,10 @@ const Arte = {
     const res = {};
     await Promise.all(Object.entries(caras).map(async ([k, cara]) => {
       if (typeof michiSVG !== 'function') return;
-      const svg = michiSVG({ pelaje: a.pelaje, ropa: a.ropa, ojos: cara.ojos, boca: cara.boca });
-      const img = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+      const img = await michiImagen({ pelaje: a.pelaje, ropa: a.ropa, sombrero: a.sombrero, accesorio: a.accesorio, ojos: cara.ojos, boca: cara.boca });
       if (!img) return;
       const c = document.createElement('canvas'); c.width = ancho; c.height = alto;
-      const x = c.getContext('2d'); x.drawImage(img, 0, 0, ancho, alto);
-      for (const id of [a.sombrero, a.accesorio]) {
-        const acc = id && ACCESORIOS[id];
-        if (!acc) continue;
-        const [emo, donde] = acc;
-        const fs = ancho * (donde === 'cuello' ? .17 : .3);
-        x.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-        x.textAlign = 'center'; x.textBaseline = 'top';
-        const top = { arriba: -.08, ojos: .36, cuello: .62 }[donde] * alto;
-        x.fillText(emo, ancho / 2, Math.max(0, top));
-      }
+      c.getContext('2d').drawImage(img, 0, 0, ancho, alto);
       res[k] = c;
     }));
     this.michi = res;

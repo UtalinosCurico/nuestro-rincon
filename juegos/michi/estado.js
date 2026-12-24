@@ -2,8 +2,9 @@
    ESTADO — la partida, el paso del tiempo real y la nube
    Cada persona tiene su propio Michi en el localStorage de su
    aparato (`michiRincon_v1__<Persona>`, más `_copia`). A Neon sube
-   solo la rama `datos.michi` con `marcador` (récords, para picarse)
-   y `respaldo` (por si se cambia de teléfono).
+   solo la rama `datos.michi`: `marcador` (récords, para picarse),
+   `respaldo` (por si se cambia de teléfono), `diario` (el minijuego
+   del día de cada uno) y `correo` (los regalos que se dejan).
    ============================================================ */
 const PERSONAS = ['Catalina', 'Diego'];
 let E = null;
@@ -30,8 +31,9 @@ function hoyClave(t = Date.now()) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 const ayerClave = () => hoyClave(Date.now() - 86400000);
+const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
-function quien() { try { return localStorage.getItem('rinconQuien') || null; } catch (e) { return null; } }
+function quien() { return RinconNube.quien(); }
 function claveDe(p) { return JUEGO.clave + '__' + (p || 'invitado'); }
 
 /* ---------- niveles ---------- */
@@ -98,12 +100,20 @@ function normalizar(d) {
     if (!decorTiene(d, 'piso', d.decor[p.id].piso)) d.decor[p.id].piso = p.piso;
   }
   d.efectos = o(d.efectos, {});
-  d.stats = Object.assign({ comidas: 0, banos: 0, siestas: 0, carinos: 0, partidas: 0, monedasGanadas: 0 }, o(d.stats, {}));
+  d.recibidos = Array.isArray(d.recibidos) ? d.recibidos.slice(-40) : [];
+  d.objetos = o(d.objetos, {});          // id → 1 puesto, 0 guardado
+  for (const k of Object.keys(d.objetos)) if (!objetoDe(k)) delete d.objetos[k]; else d.objetos[k] = d.objetos[k] ? 1 : 0;
+  d.huerto = (Array.isArray(d.huerto) ? d.huerto : []).slice(0, CAMAS_HUERTO).map(h => (h && CULTIVOS.some(c => c.id === h.c) && h.t0 > 0 && h.listo > 0) ? { c: h.c, t0: h.t0, listo: h.listo, riego: h.riego || 0 } : null);
+  while (d.huerto.length < CAMAS_HUERTO) d.huerto.push(null);
+  d.medallas = o(d.medallas, {});        // hasta qué medalla ya se cobró
+  d.stats = Object.assign({ comidas: 0, banos: 0, siestas: 0, carinos: 0, partidas: 0, monedasGanadas: 0, cosechas: 0, pluma: 0, regalos: 0, diasJuego: 0 }, o(d.stats, {}));
   d.records = o(d.records, {});
   d.diario = Object.assign({ ultimo: null, racha: 0, mejorRacha: 0 }, o(d.diario, {}));
   d.ruleta = Object.assign({ ultimo: null }, o(d.ruleta, {}));
   d.logros = o(d.logros, {});
   d.carinosHora = Object.assign({ h: 0, n: 0 }, o(d.carinosHora, {}));
+  d.plumaHora = Object.assign({ h: 0, n: 0 }, o(d.plumaHora, {}));
+  d.juegoDia = Object.assign({ f: '', mejor: 0, n: 0 }, o(d.juegoDia, {}));
   d.ajustes = Object.assign({ sonido: true }, o(d.ajustes, {}));
   d.importado = !!d.importado;
   if (d.misiones && (!Array.isArray(d.misiones.lista) || typeof d.misiones.fecha !== 'string')) d.misiones = null;
@@ -153,28 +163,49 @@ function resumen() {
     ropa: E.puesto.ropa, sombrero: E.puesto.sombrero, accesorio: E.puesto.accesorio, pelaje: E.pelaje,
     animo: Math.round(NECESIDADES.reduce((s, n) => s + E.nec[n.id], 0) / NECESIDADES.length),
     durmiendo: E.durmiendo, enfermo: E.enfermo, t: Date.now(),
+    regaloDia: E.diario.ultimo, listo: Math.min(...E.huerto.map(h => h ? h.listo : Infinity)) || null,
   };
 }
 
 /* ============================================================
    EL TIEMPO PASA (también con la página cerrada)
    ============================================================ */
+/* Si pasa mucho rato sin que nadie venga, Michi se va donde la abuela: come,
+   lo bañan y vuelve bien. Encontrarlo enfermo por no haber entrado un día
+   daba ganas de no volver más. */
+const HORAS_SOLO = 16;
 function avanzarTiempo(hasta = Date.now()) {
   if (!E) return;
   const PASO = 5 * 60 * 1000;
   let t = E.ultimoTick;
   if (hasta <= t) { E.ultimoTick = Math.min(t, hasta); return; }
-  while (t < hasta) {
-    const d = Math.min(PASO, hasta - t);
+  const horas = (hasta - t) / 3600000, corte = horas > HORAS_SOLO ? t + HORAS_SOLO * 3600000 : hasta;
+  while (t < corte) {
+    const d = Math.min(PASO, corte - t);
     pasoTiempo(d, t + d);
     t += d;
   }
+  if (corte < hasta) {
+    E.enfermo = false; E.durmiendo = false; E.ceroDesde = {};
+    for (const [id, v] of [['hambre', 62], ['limpieza', 78], ['energia', 92], ['animo', 48]]) E.nec[id] = Math.max(E.nec[id], v);
+    for (const k of Object.keys(E.efectos)) if (E.efectos[k] && E.efectos[k].hasta <= hasta) delete E.efectos[k];
+    E.despertoSolo = false; E.abuela = { horas: Math.round(horas) };
+  }
   E.ultimoTick = hasta;
+}
+/* La abuela manda algo rico cuando la visita fue larga. */
+function volverDeLaAbuela() {
+  const a = E.abuela; if (!a) return null;
+  delete E.abuela;
+  const r = { horas: a.horas, comida: null };
+  if (a.horas >= 36) { const c = comidaAlAzar(), n = Math.min(4, 1 + Math.floor(a.horas / 48)); E.comida[c.id] = (E.comida[c.id] || 0) + n; r.comida = c; r.n = n; }
+  return r;
 }
 function pasoTiempo(ms, t) {
   const h = ms / 3600000;
   for (const n of NECESIDADES) {
     let tasa = E.durmiendo ? n.dormido : n.despierto;
+    if (tasa > 0) tasa *= E.nec[n.id] < 15 ? .25 : E.nec[n.id] < 35 ? .5 : 1;   // al final baja más lento
     if (E.enfermo && n.id === 'animo') tasa *= 1.6;
     const v = clamp(E.nec[n.id] - tasa * h, 0, 100);
     E.nec[n.id] = v;
@@ -223,12 +254,14 @@ function ganarXp(n) {
 function desbloqueosDe(lv) {
   const l = [];
   for (const x of MINIJUEGOS) if (x.nivel === lv) l.push(x.emoji + ' ' + x.nombre);
-  for (const x of COMIDAS) if (x.nivel === lv) l.push(x.emoji + ' ' + x.nombre);
+  for (const x of COMIDAS) if (x.nivel === lv && deTemporada(x)) l.push(x.emoji + ' ' + x.nombre);
   for (const x of POCIONES) if (x.nivel === lv) l.push(x.emoji + ' ' + x.nombre);
-  for (const x of ROPA) if (x.nivel === lv) l.push(x.emoji + ' ' + x.nombre);
+  for (const x of ROPA) if (x.nivel === lv && deTemporada(x)) l.push(x.emoji + ' ' + x.nombre);
   for (const x of PELAJES) if (x.nivel === lv && x.precio) l.push('🎨 Pelaje ' + x.nombre.toLowerCase());
   for (const x of PAPELES) if (x.nivel === lv && x.precio) l.push('🖼️ Papel ' + x.nombre.toLowerCase());
   for (const x of PISOS) if (x.nivel === lv && x.precio) l.push('🟫 Piso ' + x.nombre.toLowerCase());
+  for (const x of OBJETOS) if (x.nivel === lv) l.push('🛋️ ' + x.nombre);
+  for (const x of CULTIVOS) if (x.nivel === lv && lv > 1) l.push('🌱 Semillas de ' + x.nombre.toLowerCase());
   return l;
 }
 
@@ -279,6 +312,50 @@ function carino() {
   revisarLogros();
   return true;
 }
+/* La pluma: atraparla sube el ánimo (20 veces por hora; después juega igual). */
+function atraparPluma() {
+  const h = Math.floor(Date.now() / 3600000);
+  if (E.plumaHora.h !== h) E.plumaHora = { h, n: 0 };
+  E.stats.pluma++; avanzarMision('pluma', 1);
+  const suma = E.plumaHora.n < 20;
+  if (suma) { E.plumaHora.n++; sumar('animo', 4); sumar('energia', -.4); if (E.stats.pluma % 3 === 0) ganarXp(1); }
+  revisarLogros();
+  return suma;
+}
+
+/* ---------- el huerto ---------- */
+const ESPERA_RIEGO = 10 * 60000;
+const faseHuerto = h => h ? clamp((Date.now() - h.t0) / (h.listo - h.t0), 0, 1) : 0;
+const puedeRegar = h => h && faseHuerto(h) < 1 && Date.now() - (h.riego || 0) > ESPERA_RIEGO;
+function plantar(i, id) {
+  const c = CULTIVOS.find(x => x.id === id);
+  if (!c || E.huerto[i]) return { ok: false, motivo: 'Ahí ya hay algo creciendo' };
+  if (nivel() < c.nivel) return { ok: false, motivo: 'Se desbloquea en nivel ' + c.nivel };
+  if (!gastar(c.precio)) return { ok: false, motivo: 'Te faltan ' + (c.precio - E.monedas) + ' monedas' };
+  const t = Date.now();
+  E.huerto[i] = { c: id, t0: t, listo: t + c.min * 60000, riego: 0 };
+  return { ok: true, c };
+}
+/* Cada riego acorta en un cuarto lo que falta. */
+function regar(i) {
+  const h = E.huerto[i];
+  if (!puedeRegar(h)) return false;
+  const t = Date.now(), falta = h.listo - t, quita = falta * .25;
+  h.listo -= quita; h.t0 -= quita; h.riego = t;
+  ganarXp(1);
+  return true;
+}
+function cosechar(i) {
+  const h = E.huerto[i];
+  if (!h || faseHuerto(h) < 1) return null;
+  const c = CULTIVOS.find(x => x.id === h.c), n = c.da + (Math.random() < .25 ? 1 : 0);
+  E.huerto[i] = null;
+  E.comida[c.id] = (E.comida[c.id] || 0) + n;
+  E.stats.cosechas++; ganarXp(3 + Math.round(Math.sqrt(c.min) / 2)); avanzarMision('cosechar', 1); revisarLogros();
+  return { c, n };
+}
+const listosHuerto = () => E.huerto.filter(h => h && faseHuerto(h) >= 1).length;
+
 function usarPocion(id) {
   if (!(E.pociones[id] > 0)) return { ok: false, motivo: 'No te quedan' };
   const p = POCIONES.find(x => x.id === id);
@@ -303,19 +380,21 @@ function usarPocion(id) {
    TIENDA, ROPA, DECORACIÓN
    ============================================================ */
 function comprar(tipo, id, cantidad = 1) {
-  const lista = { comida: COMIDAS, pocion: POCIONES, ropa: ROPA, pelaje: PELAJES, papel: PAPELES, piso: PISOS }[tipo];
+  const lista = { comida: COMIDAS, pocion: POCIONES, ropa: ROPA, pelaje: PELAJES, papel: PAPELES, piso: PISOS, objeto: OBJETOS }[tipo];
   const x = lista && lista.find(y => y.id === id);
   if (!x) return { ok: false, motivo: '¿Qué cosa?' };
   if (nivel() < x.nivel) return { ok: false, motivo: 'Se desbloquea en nivel ' + x.nivel };
   const total = x.precio * cantidad;
   if (tipo === 'ropa' && E.ropa.includes(id)) return { ok: false, motivo: 'Ya lo tienes' };
   if (tipo === 'pelaje' && E.pelajes.includes(id)) return { ok: false, motivo: 'Ya lo tienes' };
+  if (tipo === 'objeto' && id in E.objetos) return { ok: false, motivo: 'Ya lo tienes' };
   if ((tipo === 'papel' || tipo === 'piso') && E.decorComprada.includes(tipo + ':' + id)) return { ok: false, motivo: 'Ya lo tienes' };
   if (!gastar(total)) return { ok: false, motivo: 'Te faltan ' + (total - E.monedas) + ' monedas' };
   if (tipo === 'comida') E.comida[id] = (E.comida[id] || 0) + cantidad;
   else if (tipo === 'pocion') E.pociones[id] = (E.pociones[id] || 0) + cantidad;
   else if (tipo === 'ropa') E.ropa.push(id);
   else if (tipo === 'pelaje') E.pelajes.push(id);
+  else if (tipo === 'objeto') E.objetos[id] = 1;
   else E.decorComprada.push(tipo + ':' + id);
   revisarLogros();
   return { ok: true, x, total };
@@ -339,29 +418,54 @@ function aplicarDecor(pieza, tipo, id) {
 }
 
 /* ============================================================
-   MINIJUEGOS
+   MINIJUEGOS — récords, medallas y el juego del día
    ============================================================ */
+const ENERGIA_JUEGO = 3;
 function puedeJugar() {
   if (E.enfermo) return { ok: false, motivo: 'Está enfermito. Dale su jarabe 💊' };
   if (E.durmiendo) return { ok: false, motivo: 'Está durmiendo. Prende la luz para despertarlo' };
-  if (E.nec.energia < 8) return { ok: false, motivo: 'Está muy cansado para jugar. Déjalo dormir un rato 💤' };
+  if (E.nec.energia < 5) return { ok: false, motivo: 'Está muy cansado para jugar. Déjalo dormir un rato 💤' };
   return { ok: true };
 }
+/* Medalla que da un puntaje: 0 ninguna, 1 bronce, 2 plata, 3 oro, 4 diamante. */
+const medallaPor = (m, puntos) => m.metas.filter(x => puntos >= x).length;
+const medallaDe = id => medallaPor(MINIJUEGOS.find(m => m.id === id), E.records[id] || 0);
+const medallasDe = n => E ? MINIJUEGOS.filter(m => medallaPor(m, E.records[m.id] || 0) >= n).length : 0;
+const medallasPorCobrar = () => MINIJUEGOS.filter(m => medallaDe(m.id) > (E.medallas[m.id] || 0)).length;
+function cobrarMedallas(id) {
+  let n = 0;
+  for (let k = (E.medallas[id] || 0) + 1; k <= medallaDe(id); k++) n += PREMIO_MEDALLA[k];
+  if (!n) return 0;
+  E.medallas[id] = medallaDe(id);
+  ganarMonedas(n); ganarXp(Math.round(n / 5));
+  return n;
+}
+/* El mismo para los dos, y aunque todavía no se haya desbloqueado. Paga doble. */
+const juegoDelDia = (f = hoyClave()) => MINIJUEGOS[semilla('michi' + f) % MINIJUEGOS.length];
+const hechoHoy = () => E.juegoDia.f === hoyClave() ? E.juegoDia.mejor : 0;
 function terminarMinijuego(id, puntos) {
-  const mj = MINIJUEGOS.find(x => x.id === id);
+  const mj = MINIJUEGOS.find(x => x.id === id), delDia = juegoDelDia().id === id;
   puntos = Math.max(0, Math.round(puntos));
-  const monedas = puntos > 0 ? Math.max(1, Math.min(mj.tope, Math.round(puntos * mj.pago))) : 0;
-  const xp = 4 + Math.min(16, Math.round(monedas / 3));
+  const doble = delDia ? 2 : 1;
+  const monedas = puntos > 0 ? Math.max(1, Math.min(mj.tope, Math.round(puntos * mj.pago))) * doble : 0;
+  const xp = 4 + Math.min(20, Math.round(monedas / 3));
   const anterior = E.records[id] || 0;
-  const record = puntos > anterior;
+  const record = puntos > anterior, medAntes = medallaPor(mj, anterior);
   if (record) E.records[id] = puntos;
   ganarMonedas(monedas); ganarXp(xp);
-  sumar('energia', -5); sumar('animo', record ? 15 : 10); sumar('limpieza', -3); sumar('hambre', -2);
+  sumar('energia', -ENERGIA_JUEGO); sumar('animo', record ? 15 : 10); sumar('limpieza', -2); sumar('hambre', -2);
   E.stats.partidas++;
   avanzarMision('jugar', 1); avanzarMision('monedas', monedas);
   if (record && anterior > 0) avanzarMision('record', 1);
+  if (delDia) {
+    const hoy = hoyClave();
+    if (E.juegoDia.f !== hoy) { E.juegoDia = { f: hoy, mejor: 0, n: 0 }; E.stats.diasJuego++; }
+    E.juegoDia.n++; E.juegoDia.mejor = Math.max(E.juegoDia.mejor, puntos);
+    avanzarMision('deldia', 1);
+  }
   revisarLogros();
-  return { monedas, xp, record, anterior, puntos };
+  const med = medallaPor(mj, Math.max(puntos, anterior));
+  return { monedas, xp, record, anterior, puntos, delDia, medalla: med, medallaNueva: med > medAntes };
 }
 
 /* ============================================================
@@ -405,13 +509,14 @@ function pendientesMisiones() {
   return ms.lista.filter(m => !m.cobrada && m.progreso >= m.meta).length;
 }
 
-function comidaAlAzar() { const l = COMIDAS.filter(c => c.nivel <= nivel()); return l[Math.floor(Math.random() * l.length)]; }
+function comidaAlAzar() { const l = COMIDAS.filter(c => c.nivel <= nivel() && deTemporada(c)); return l[Math.floor(Math.random() * l.length)]; }
 function pocionAlAzar() { const l = POCIONES.filter(c => c.nivel <= nivel()); return l[Math.floor(Math.random() * l.length)]; }
 
 function diarioDisponible() { return E.diario.ultimo !== hoyClave(); }
 function cobrarDiario() {
   if (!diarioDisponible()) return null;
-  E.diario.racha = E.diario.ultimo === ayerClave() ? E.diario.racha + 1 : 1;
+  // un día sin venir no corta la racha: la vida pasa
+  E.diario.racha = E.diario.ultimo && diasEntre(E.diario.ultimo, hoyClave()) <= 2 ? E.diario.racha + 1 : 1;
   E.diario.ultimo = hoyClave();
   E.diario.mejorRacha = Math.max(E.diario.mejorRacha || 0, E.diario.racha);
   const dia = (E.diario.racha - 1) % DIARIO.length;
@@ -421,7 +526,7 @@ function cobrarDiario() {
   if (pr.comida) { E.comida[pr.comida] = (E.comida[pr.comida] || 0) + 1; const c = COMIDAS.find(x => x.id === pr.comida); extra.push(c.emoji + ' ' + c.nombre); }
   if (pr.pocion) { E.pociones[pr.pocion] = (E.pociones[pr.pocion] || 0) + 1; const c = POCIONES.find(x => x.id === pr.pocion); extra.push(c.emoji + ' ' + c.nombre); }
   if (pr.sorpresa) {
-    const falta = ROPA.filter(r => !E.ropa.includes(r.id));
+    const falta = ROPA.filter(r => !E.ropa.includes(r.id) && deTemporada(r) && r.nivel <= nivel() + 3);
     if (falta.length) { const r = falta[Math.floor(Math.random() * falta.length)]; E.ropa.push(r.id); extra.push(r.emoji + ' ' + r.nombre + ' (sorpresa)'); }
     else { ganarMonedas(100); extra.push('🪙 100 monedas extra'); }
   }
@@ -511,25 +616,18 @@ function progresoDe(x) { return x && x.stats ? (x.xp || 0) + (x.stats.partidas |
 const Nube = {
   lista: false, remoto: null, enVuelo: false, ultimoMarcador: 0, ultimoRespaldo: 0, firma: '',
   async leer() {
-    const r = await fetch(JUEGO.api + '?claves=' + JUEGO.rama, { cache: 'no-store' });
-    if (!r.ok) throw new Error('GET ' + r.status);
-    const j = await r.json();
-    const o = (j && j.data && j.data[JUEGO.rama] && typeof j.data[JUEGO.rama] === 'object') ? j.data[JUEGO.rama] : {};
+    const guardado = await RinconNube.leer(JUEGO.rama);
+    const o = guardado && typeof guardado === 'object' && !Array.isArray(guardado) ? guardado : {};
     if (!o.marcador || typeof o.marcador !== 'object') o.marcador = {};
     if (!o.respaldo || typeof o.respaldo !== 'object') o.respaldo = {};
+    for (const k of ['diario', 'correo']) if (!o[k] || typeof o[k] !== 'object' || Array.isArray(o[k])) o[k] = {};
     this.remoto = o; this.lista = true;
     return o;
   },
   async escribir(mutar) {
     if (!this.lista) return false;
-    await this.leer();
-    mutar(this.remoto);
-    const r = await fetch(JUEGO.api, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: { [JUEGO.rama]: this.remoto } }),
-    });
-    if (!r.ok) throw new Error('POST ' + r.status);
-    return true;
+    // `mutar` puede correr más de una vez (si el otro guardó justo antes): siempre sobre lo recién leído
+    return RinconNube.escribir(JUEGO.rama, async () => { mutar(await this.leer()); return this.remoto; });
   },
   marcadorDe() {
     return {
@@ -542,7 +640,7 @@ const Nube = {
     const q = quien();
     if (!q || !this.lista || this.enVuelo || !E) return;
     const ahora = Date.now();
-    const firma = [nivel(), E.stats.partidas, E.stats.comidas, E.monedas, JSON.stringify(E.records)].join('|');
+    const firma = [nivel(), E.stats.partidas, E.stats.comidas, E.monedas, JSON.stringify([E.records, E.objetos, E.huerto])].join('|');
     const tocaM = forzar || ahora - this.ultimoMarcador > JUEGO.marcadorCada;
     const tocaR = (forzar || ahora - this.ultimoRespaldo > JUEGO.respaldoCada) && firma !== this.firma;
     if (!tocaM && !tocaR) return;
@@ -550,8 +648,14 @@ const Nube = {
     try {
       const m = this.marcadorDe();
       let subirR = false;
+      const hoy = hoyClave(), mio = hechoHoy();
       await this.escribir(r => {
         r.marcador[q] = m;
+        if (mio) {
+          const d = r.diario[hoy] = r.diario[hoy] && typeof r.diario[hoy] === 'object' ? r.diario[hoy] : {};
+          if (!d[q] || d[q].puntos < mio) d[q] = { puntos: mio, j: juegoDelDia().id, t: ahora };
+          for (const f of Object.keys(r.diario)) if (diasEntre(f, hoy) > 14) delete r.diario[f];
+        }
         // se decide con la lectura recién hecha, no con la del arranque: un
         // Michi recién nacido nunca pisa un respaldo con más avance
         const guardado = r.respaldo[q];
@@ -573,5 +677,36 @@ const Nube = {
     const q = quien();
     const o = PERSONAS.find(p => p !== q);
     return o && this.remoto ? Object.assign({ persona: o }, this.remoto.marcador[o] || {}) : null;
+  },
+  /* Lo que hizo la otra persona hoy en el minijuego del día. */
+  otroHoy() {
+    const q = quien(), o = PERSONAS.find(p => p !== q), d = this.remoto && this.remoto.diario[hoyClave()];
+    return d && d[o] && d[o].puntos > 0 ? d[o].puntos : 0;
+  },
+  /* ---------- regalos de una casita a la otra ---------- */
+  correoMio() { const q = quien(), l = q && this.remoto && this.remoto.correo[q]; return Array.isArray(l) ? l : []; },
+  /* Uno al día. Se descuenta de la despensa solo si el regalo subió. */
+  async regalar(comida, recado) {
+    const q = quien(), o = PERSONAS.find(p => p !== q), hoy = hoyClave();
+    if (!q || E.envio === hoy) return { ok: false, motivo: 'Hoy ya le dejaste algo' };
+    if (!(E.comida[comida] > 0)) return { ok: false, motivo: 'No te queda de eso' };
+    const n = Math.min(2, E.comida[comida]), regalo = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), de: q, t: Date.now(), comida, n, recado: String(recado || '').slice(0, 80) };
+    try {
+      if (!this.lista) await this.leer();
+      const r = await this.escribir(x => { const l = Array.isArray(x.correo[o]) ? x.correo[o] : []; x.correo[o] = [...l.filter(y => y && y.id !== regalo.id), regalo].slice(-10); });
+      if (r === false) throw new Error('sin subir');
+    } catch (e) { return { ok: false, motivo: 'No hay conexión. Prueba más rato' }; }
+    E.comida[comida] -= n; if (!(E.comida[comida] > 0)) delete E.comida[comida];
+    E.envio = hoy; E.stats.regalos++; ganarXp(8); revisarLogros(); guardar(true);
+    return { ok: true, n, para: o };
+  },
+  /* Primero se entregan y se anotan aquí; después se borran de la nube. Si esa
+     subida falla, la próxima vez se reconocen por su id y no se cobran dos veces. */
+  async recoger(regalos) {
+    const q = quien(); if (!q || !regalos.length) return;
+    E.recibidos = [...(E.recibidos || []), ...regalos.map(g => g.id)].slice(-40);
+    for (const g of regalos) if (COMIDAS.some(c => c.id === g.comida)) E.comida[g.comida] = (E.comida[g.comida] || 0) + clamp(Math.round(g.n) || 1, 1, 5);
+    sumar('animo', 10); guardar(true);
+    try { await this.escribir(x => { const l = (Array.isArray(x.correo[q]) ? x.correo[q] : []).filter(g => g && !E.recibidos.includes(g.id)); if (l.length) x.correo[q] = l; else delete x.correo[q]; }); } catch (e) { /* se limpia la próxima vez */ }
   },
 };

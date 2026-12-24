@@ -1,0 +1,5 @@
+# Lo que no tiene que quedar publicado en la página: apuntes internos,
+# scripts y pruebas. Los endpoints y los juegos no usan nada de esto.
+*.md
+.claude
+scripts

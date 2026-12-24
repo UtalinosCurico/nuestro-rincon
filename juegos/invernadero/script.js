@@ -4869,9 +4869,7 @@ const PERSONAS = ['Catalina', 'Diego'];
 
 /* Quién juega en ESTE aparato. Va en localStorage con la misma clave que usa
    la clínica, no en el estado compartido. */
-function quien() {
-  try { return localStorage.getItem('rinconQuien') || null; } catch (e) { return null; }
-}
+function quien() { return RinconNube.quien(); }
 /**
  * Cambia de perfil. Cambiar de persona cambia de invernadero: se guarda el
  * actual bajo su dueño y se carga (o se estrena) el de la otra. Nunca se
@@ -4885,7 +4883,7 @@ function fijarQuien(q) {
   // Si estabas jugando sin decir quién eras, ese invernadero pasa a ser tuyo
   // en vez de quedar huérfano bajo «invitado».
   const adopta = !antes && E && progresoDe(E) > 25 && !tienePartida(q);
-  try { localStorage.setItem('rinconQuien', q); } catch (e) { /* modo privado */ }
+  RinconNube.fijarQuien(q);
   if (adopta) {
     E.duenio = q;
     guardar(true);
@@ -5002,12 +5000,8 @@ const Nube = {
   async leer() {
     // Solo la rama del invernadero: bajar el estado entero (fotos, notas y el
     // respaldo del otro) en cada sincronización gastaba datos del teléfono.
-    const r = await fetch(JUEGO.api + '?claves=invernadero', { cache: 'no-store' });
-    if (!r.ok) throw new Error('respuesta ' + r.status);
-    const j = await r.json();
-    const d = (j && j.data) || {};
-    const inv = (d.invernadero && typeof d.invernadero === 'object' && !Array.isArray(d.invernadero))
-      ? d.invernadero : {};
+    const d = await RinconNube.leer('invernadero');
+    const inv = (d && typeof d === 'object' && !Array.isArray(d)) ? d : {};
     if (!inv.marcador || typeof inv.marcador !== 'object') inv.marcador = {};
     if (!inv.respaldo || typeof inv.respaldo !== 'object') inv.respaldo = {};
     if (!Array.isArray(inv.correo)) inv.correo = [];
@@ -5022,15 +5016,8 @@ const Nube = {
   /** Relee justo antes de escribir para no pisar lo que subió el otro. */
   async escribir(mutar) {
     if (!this.lista) return false;
-    await this.leer();
-    mutar(this.remoto);
-    const r = await fetch(JUEGO.api, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: { invernadero: this.remoto } }),
-    });
-    if (!r.ok) throw new Error('POST ' + r.status);
-    return true;
+    // `mutar` puede correr más de una vez (si el otro guardó justo antes): siempre sobre lo recién leído
+    return RinconNube.escribir('invernadero', async () => { mutar(await this.leer()); return this.remoto; });
   },
 
   async sincronizar(forzar) {

@@ -13,25 +13,23 @@ Romantic personal page for Catalina and Diego. Deployed at `https://nuestro-rinc
 npm install
 
 # Run locally WITHOUT touching Neon (API simulada en memoria, mismo merge por rama)
-npm run local                                   # http://localhost:5178
+npm run local                                   # http://localhost:5178 (reiniciar después de tocar api/)
+#   ?fecha=2026-12-28 o ?fecha=2026-12-28T17:55 en cualquier página local corre el reloj
 node scripts/servidor-local.js copia.json      # arranca con un estado guardado (respuesta de GET /api/estado)
 
 # Run locally with Vercel CLI (ojo: si DATABASE_URL apunta a producción, escribe en Neon de verdad)
 npm run dev         # vercel dev
 
-# Validate API file syntax
-node -c api/estado.js
+# Pruebas en paralelo: API en memoria, mezcla de tres vías, nube de los juegos y casino.
+# Con PGLITE=<ruta>/@electric-sql/pglite/dist/index.js prueba también el SQL de producción
+npm test
 
-# Validate embedded HTML script parses
-node -e "const fs=require('fs'); const html=fs.readFileSync('index.html','utf8'); const script=html.match(/<script>([\s\S]*)<\/script>/)[1]; new Function(script); console.log('OK');"
+# Sintaxis de un archivo
+node -c portada/hoy.js
 
-# Validate the separate game files
-node -e "new Function(require('fs').readFileSync('juegos/clinica/clinica.js','utf8'))"
-for f in datos michi estado sonido minijuegos ui; do node -e "new Function(require('fs').readFileSync('juegos/michi/$f.js','utf8'))"; done
-for f in datos motor arte sonido ui; do node -e "new Function(require('fs').readFileSync('juegos/pesadillas/$f.js','utf8'))"; done
-for f in datos motor arte ui; do node -e "new Function(require('fs').readFileSync('juegos/metro/$f.js','utf8'))"; done
-for f in astro datos motor arte escena vida ui; do node -e "new Function(require('fs').readFileSync('juegos/observatorio/$f.js','utf8'))"; done
-for f in datos arte motor ui; do node -e "new Function(require('fs').readFileSync('juegos/expediente/$f.js','utf8'))"; done
+# Antes de publicar: sube ?v=N en todas las páginas, VERSION_WEB, CACHE_NAME y APP_SHELL,
+# y deja catalina-y-diego.html igual a index.html
+node scripts/version.js
 
 # Verify deployed API responds
 curl https://nuestro-rincon-neon.vercel.app/api/estado
@@ -44,50 +42,51 @@ Deployment is automatic: push to `main` → Vercel redeploys.
 
 ## Architecture
 
-Single-page app with no build step. The romantic page lives in `index.html` as inline JS/CSS (~4.500 líneas). Los juegos grandes viven aparte: la Clínica en `juegos/clinica/` (se carga bajo demanda desde la portada), el Invernadero en `juegos/invernadero/` y el Observatorio en `juegos/observatorio/` (páginas propias). `catalina-y-diego.html` is kept as an identical copy of `index.html` (historical alternate URL).
+Página sin build. `index.html` es solo el esqueleto; la portada vive en `portada/` (un `estilo.css` y scripts `defer` que comparten el ámbito global, en este orden: `iconos`, `preguntas`, `fusion`, `juegos/comun/nube`, `datos`, `base`, `jardin`, `hoy`, `recuerdos`, `planes`, `juegos/michi/michi`, `consola`, `juegos`, `mas`, `anio`, `inicio`). Los juegos son páginas propias en `juegos/<id>/`, menos la Clínica, que se carga bajo demanda sobre la portada. `catalina-y-diego.html` es una copia idéntica de `index.html` (dirección antigua). Un nombre de nivel superior no se puede repetir entre scripts de una misma página.
 
-**State object** — a global `datos` in the HTML holds all page content (frase, fotos, canciones, cartas, razones, metas, estados, preguntaDia, notas, etc.).
+**State object** — `datos` (`portada/datos.js`) tiene todo el contenido (frase, fotos, canciones, cartas, razones, metas, planes, estados, preguntaDia, notas, etc.).
 
 **Persistence flow:**
-1. On load: read `localStorage` first (fast), then `GET /api/estado?sin=invernadero,observatorio` (Neon, sin las ramas de los juegos).
-2. On save: write `localStorage` immediately + schedule `POST /api/estado` with 700 ms debounce. **Solo suben las ramas que cambiaron** (`instantaneaPorClave` guarda cada rama en JSON canónico, con claves ordenadas porque JSONB las reordena). Una nota nueva sube ~1 KB en vez de todo el estado, y si cada uno edita una sección distinta a la vez, no se pisan.
-3. Auto-sync: cada 60 s y al volver a la pestaña pregunta `GET /api/estado?solo=fecha`; solo si cambió la fecha baja el estado. Al recibir cambios se repintan solo las secciones tocadas (`repintarClaves`): repintar todo recargaba los reproductores de música.
-4. `CLAVES_DE_JUEGOS` (`invernadero`, `observatorio`, `michi`, `pesadillas`, `metro`, `expediente`, `casino`): la portada **nunca** las baja ni las sube. Cada juego escribe su rama con relee-antes-de-postear.
+1. Al cargar: `localStorage` primero y después `GET /api/estado?sin=<juegos>`.
+2. Al guardar: `localStorage` al tiro y `POST` con espera de 700 ms. Solo suben las ramas que cambiaron, cada una con la **versión** que se leyó (`base`).
+3. Si otro teléfono guardó antes, el servidor responde **409** con lo suyo: la portada mezcla de a tres (`fusion.js`: lo último común, lo mío y lo del otro) y vuelve a subir. Ya no gana el último.
+4. Cada 60 s y al volver a la pestaña pregunta `?solo=fecha`; se repintan solo las secciones tocadas. Lo que no alcanzó a subir queda en `nuestroRincon_pendiente_v1`.
+5. `CLAVES_DE_JUEGOS`: la portada **nunca** baja ni sube las ramas de los juegos. Sus récords los pide con `?solo=marcadores&dia=`.
 
-Key constants in `index.html`:
-```js
-const CLAVE_GUARDADO = 'nuestroRinconCyD_v2';
-const API_ESTADO = '/api/estado';
-```
-
-Key functions: `guardar()`, `cargar()`, `programarGuardadoRemoto()`, `guardarRemoto()`, `cargarRemoto()`, `repintarTodo()`.
+**Los juegos y la nube** — `juegos/comun/nube.js` (`RinconNube`): `leer(rama)`, `escribir(rama, preparar)` (`preparar` tiene que **releer** la rama y devolverla cambiada; con un 409 se repite hasta 5 veces), `quien()` y `fijarQuien()`. La persona se fija al abrir el juego: antes, cambiar `rinconQuien` con un juego abierto guardaba lo de uno a nombre del otro.
 
 **API endpoints (Vercel serverless, `api/` folder):**
-- `GET/POST /api/estado` — reads/writes the main `datos` object in Neon table `rincon_estado` (row `id = catalina-diego`). POST mezcla por clave de primer nivel y crea respaldo automático antes de sobrescribir. GET acepta `?claves=a,b` (solo esas ramas, lo usan los juegos), `?sin=a,b` (todo menos esas, lo usa la portada) y `?solo=fecha` (solo `updatedAt`, para el sondeo barato).
-- `GET/POST /api/backups` — lists and creates/restores backups from `rincon_backups`.
-- `POST /api/upload` — optional image upload to Vercel Blob (gracefully skipped if `BLOB_READ_WRITE_TOKEN` is absent).
+- `/api/estado` — `GET` (`?claves=a,b`, `?sin=a,b`) → `{data, versiones, updatedAt}`; `?solo=fecha`; `?solo=marcadores&dia=AAAA-MM-DD`. `POST {data, base?, forzar?}` → 200, o 409 `{conflicto, data, versiones}` si la rama cambió. Rechaza un envío que vacía el contenido, y respalda antes de sobrescribir.
+- `/api/backups` — lista, crea y restaura respaldos de `rincon_backups` (restaurar no devuelve los juegos atrás, salvo `todo:true`).
+- `/api/upload` — fotos a Vercel Blob (501 si no hay `BLOB_READ_WRITE_TOKEN`: la foto queda en el estado).
+- `/api/entrar` — la llave del rincón, si está activada.
+- Lo común está en `api/_lib/` (`http`, `acceso`, `guardia`, `almacen`, `almacen-neon`). `scripts/almacen-memoria.js` cumple el mismo contrato en memoria: lo usan `npm run local` y las pruebas.
 
 **Environment variables (configured in Vercel dashboard, never in code):**
 - `DATABASE_URL` — Neon connection string (required).
 - `BLOB_READ_WRITE_TOKEN` — Vercel Blob token (optional).
+- `RINCON_LLAVE` — opcional. Con ella, la API pide una llave una vez por teléfono (cookie firmada).
+
+`.vercelignore` deja fuera del sitio los `.md`, `.claude` y `scripts` (antes se podían leer). `vercel.json` pone los encabezados.
 
 **PWA:** `manifest.webmanifest` + `sw.js` make it installable. Íconos PNG en `assets/icons/` (`icon-180.png` es el `apple-touch-icon`: iPhone no acepta SVG en la pantalla de inicio). El service worker: navegación con red primero; archivos con «caché y se actualiza por detrás» (stale-while-revalidate), así la siguiente carga trae lo nuevo aunque se olvide subir la versión. En `localhost` no se registra (y se desregistra): con caché primero, los cambios locales quedaban escondidos.
 
-**Portada en el teléfono** — barra inferior (`#dock`: Inicio, Recuerdos, Juegos, Música, Más) que se esconde al bajar; «Más» abre una hoja con modo oscuro, edición, nube, «Nuestro año» y un índice de todas las secciones (`prepararIndice()` les pone `id` desde el título). Los reproductores de Spotify/Apple son una fachada que crea el `iframe` recién al tocar (antes se cargaban los 11 al abrir). Las fotos usan `loading="lazy"`. Abrir `/#juegos` sin PIN salta la bienvenida y abre la consola: así vuelven los juegos.
+**Portada en el teléfono** — cinco partes con barra inferior: Hoy, Recuerdos, Planes, Juegos y Más; la dirección es el hash (`#recuerdos/cartas`, `#juegos/clinica`, `#llave`). No hay bienvenida en los días comunes. Rosado es Catalina y dorado es Diego; Playfair y Jost; contraste mínimo 4,5:1. Los reproductores de música son una fachada que crea el `iframe` al tocar.
 
 **Nuestro año** — `abrirAnio()` arma historias a pantalla completa con sus propios datos (días, fotos, historia, canciones, notas, preguntas respondidas por los dos, metas, Michi, lo que viene). El 28 de diciembre se convierte en el aniversario, con confeti.
 
-**Rincón de juegos** (consola `jx*`, pantalla completa). Juegos actuales: **La casita de Michi** (mascota virtual, página aparte), **Pesadillas de Michi** (roguelike de disparos, página aparte), **Metro de Curicó** (redes de transporte, página aparte), **Expediente Curicó** (detectives con objetos escondidos, página aparte), **Casino del Rincón** (azar con fichas de juego, página aparte), **Observatorio** (tycoon, página aparte), **Clínica Kinésica** (`cl*`, cargada bajo demanda) e **Invernadero** (página aparte). En nov-2026 se quitaron Sudoku, Zip, 2048, Snake y Nuestro Jardín (antes se habían quitado Detective, Tres en raya y Memorice); sus puntajes se podan del estado (`JX_JUEGOS_RETIRADOS`). El clóset del hub se fue: Michi ahora vive en su casita. Las monedas que ganan los otros juegos le llegan por `rinconMichiPendiente` (localStorage): el Observatorio, las Pesadillas y el Metro con su propio `regalarAMichi()` y la Clínica con `jxRecompensar()`, que además de `datos.juegos` (legado) llama a `michiRegalar()`. **Las cobra la casita al abrirse, nunca la portada.** El hub dibuja a Michi y sus monedas desde el resumen `michiResumen__<persona>` (`jxPetHTML()`, `jxMonedasMichi()`, `JX_PELAJES`).
+**Rincón de juegos** — `portada/juegos.js`: la escena de Michi, los desafíos de hoy, la repisa con tapas dibujadas y el marcador entre los dos. Las monedas que ganan los otros juegos le llegan a Michi por `rinconMichiPendiente` (localStorage) y **las cobra la casita al abrirse, nunca la portada**. `jxPetHTML()` dibuja a Michi desde `michiResumen__<persona>`. Los puntajes de los juegos que se quitaron (Sudoku, Zip, 2048, Snake y otros) se podan del estado (`JX_JUEGOS_RETIRADOS`).
 
-**La casita de Michi** — mascota virtual en `juegos/michi/` (`datos.js`, `michi.js`, `estado.js`, `sonido.js`, `minijuegos.js`, `ui.js`, sin build). Michi es el mismo gatito del hub (SVG propio de la app, viewBox 200×210) con caras, pelajes y suciedad; los ids de ropa son los del hub para que la portada lo dibuje igual. Cada persona tiene su propio Michi en localStorage (`michiRincon_v1__<Persona>`, más `_copia`); a Neon sube `datos.michi` con `marcador` (récords, para picarse) y `respaldo`, siempre con relee-antes-de-postear.
-- **Tiempo real**: cuatro necesidades (comida, limpieza, energía, ánimo) bajan por hora aunque la app esté cerrada (`avanzarTiempo()` en pasos de 5 min). Durmiendo, la energía sube 34/h y despierta solo al llenarse. Una necesidad en cero por 2 h lo enferma; lo cura el jarabe. Nunca se muere.
-- **Piezas**: cocina (arrastrar o tocar comida), baño (jabón que hace espuma + ducha que enjuaga: el baño cuenta como completo con espuma ≥ 55% de 30 burbujas), pieza (luz), sala de juegos y vestidor. Tienda de comida, botiquín y decoración (papel y piso por pieza).
-- **Enganche**: regalo diario con racha de 7 días, ruleta diaria, 3 misiones diarias sorteadas con semilla del día + cofre, 24 logros, niveles (`40 + 25·(n−1)` XP por nivel) que desbloquean comida, ropa, pelajes y minijuegos, regalitos que aparecen solos y récords contra la otra persona.
-- **Minijuegos** (8, lienzo a pantalla completa, nombres y dibujos propios): Lluvia de comida, Burbujas, Memoria, Hasta las nubes, Toca el color, Caída libre, Penales y Michi dice. Pagan `puntos × pago` con tope por partida y gastan energía: con energía < 8, enfermo o durmiendo no se puede jugar.
-- La primera vez trae del hub (solo leyendo `nuestroRinconCyD_v2`) el nombre, la ropa y las monedas de Michi (`importarDelRincon()`).
+**La casita de Michi** — mascota virtual en `juegos/michi/` (`michi.js`, `datos.js`, `arte.js`, `estado.js`, `sonido.js`, `minijuegos.js`, `hojas.js`, `ui.js`, en ese orden). Cada persona tiene su Michi en localStorage (`michiRincon_v1__<Persona>`, más `_copia`); a Neon sube `datos.michi` con `marcador`, `respaldo`, `diario` y `correo`.
+- **`michi.js` es el único dibujo de Michi**: lo cargan la casita, la portada, Pesadillas y Expediente, así que no puede depender de nada. `michiSVG({pelaje, ropa, sombrero, accesorio, ojos, boca, sucio, enfermo})`, `michiImagen()` para lienzos, `MICHI_PELAJES`, `ROPA_SVG` y `ACCESORIOS_SVG`. Una prenda nueva va ahí y en `ROPA` (`datos.js`).
+- **Tiempo real**: cuatro necesidades (comida, limpieza, energía, ánimo) bajan aunque la app esté cerrada (`avanzarTiempo()`). Una en cero por 2 h lo enferma; nunca se muere. Si nadie entra en más de `HORAS_SOLO` (16 h) se va **donde la abuela** y vuelve cuidado (`volverDeLaAbuela()`): volver no puede ser un castigo.
+- **Seis piezas** (cocina, baño, pieza, juegos, vestidor y patio), dibujadas en capas de 400 unidades de ancho en `arte.js`: `arriba` cuelga del techo, `abajo` se apoya en el piso y `delante` tapa a Michi (la tina, la frazada, el huerto). Por la ventana se ve el cielo de Curicó a esa hora (`alturaSol()`, `faseLuna()`). `OBJETOS` se compran y algunos hacen algo al tocarlos. Hay adornos de Navidad, de septiembre y del aniversario según la fecha.
+- **Patio**: tres cajones para plantar (`CULTIVOS`; crecen en tiempo real y regar los apura), la pluma y la visita del Michi de la otra persona. Se le puede dejar un regalo al día (`Nube.regalar()` → `correo`); se entrega primero y se borra de la nube después, y `E.recibidos` evita cobrarlo dos veces.
+- **Enganche**: regalo diario (la racha perdona un día), ruleta, 3 misiones con cofre, logros, niveles, medallas por minijuego (`metas`, con premio) y el **juego del día**, igual para los dos, que paga doble y se puede jugar aunque no esté desbloqueado. No cambiar el orden de `MINIJUEGOS` a la ligera: de ahí sale cuál toca.
+- **Minijuegos** (8): `Mini` es el marco (tarjetas, puntos con la próxima medalla, dibujos en caché); cada juego es `JUEGOS[id](api)` con `actualizar(dt)`, `dibujar(ctx)` y sus gestos.
 
 **Pesadillas de Michi** — roguelike de disparos en `juegos/pesadillas/` (`datos.js`, `motor.js`, `arte.js`, `sonido.js`, `ui.js`, sin build). Michi sueña que la casa es un laberinto: cinco pisos (cocina, baño, living, patio, tejado) generados al azar, cada uno con su jefe (Rey Ratón, la Tina, la Aspiradora, el Perro del Vecino, el Gato Sombra). Dispara bolitas de lana con dos dedos (uno mueve, el otro apunta; apuntado asistido por defecto en el celular, manual o automático en Ajustes).
-- **Es el Michi de la casita**: la página carga `../michi/michi.js` y lo dibuja con el pelaje, la ropa y los accesorios del resumen `michiResumen__<persona>`. Por eso `datos.js` define `PELAJES` con ese nombre (copia de las paletas de la casita): `michi.js` lo usa por dentro. Ninguna otra variable global puede chocar con las de `michi.js`.
+- **Es el Michi de la casita**: la página carga `../michi/michi.js` y lo dibuja con el resumen `michiResumen__<persona>`. Ninguna variable global puede chocar con las de `michi.js`.
 - **El motor no toca el DOM** (`motor.js`): `P` es la partida (se guarda tal cual, también el azar) y `M` lo que pasa en la pieza actual. Avisa a la pantalla por `Ev.*`. Se prueba en Node con un bot que juega solo (cargando `datos.js` y `motor.js` en un `vm`): en modo invencible gana 9 de cada 10 partidas sin errores.
 - **Dos azares**: `rngMapa` arma los pisos, las piezas, los enemigos de cada pieza y los objetos de tesoro, tienda y jefe; `rngCombate`, lo demás. Así el **sueño del día** (semilla = fecha de Chile, todos los objetos permitidos, un intento oficial) es la misma casa para los dos.
 - **Piezas de 11×11** desde `PLANTILLAS`, giradas y reflejadas (8 versiones); `plantillaConectada()` rechaza las que tapan una puerta. Un regalo o premio se pone siempre en una baldosa libre (`libreEnGrid`, `libreCerca`), nunca encima de una roca.
@@ -114,11 +113,12 @@ Key functions: `guardar()`, `cargar()`, `programarGuardadoRemoto()`, `guardarRem
 - Los retratos salen del nombre (`retratoSVG`), y lo que se ve en la cara (lentes, barba, sombrero, aros, canas) **manda sobre el azar**: si el caso dice que usa lentes, el retrato los trae.
 - Perfil `expedienteRincon_v1__<Persona>` (+ `_copia`), resumen `expedienteResumen__<Persona>`. A Neon sube `datos.expediente` (`marcador`, `diario`, `respaldo`) con relee-antes-de-postear. Al cerrar un caso regala 8 a 30 monedas a Michi.
 
-**Casino del Rincón** — `juegos/casino/` (`reglas.js`, `nucleo.js`, `juegos.js`, `premios.js`, `secreto.js`, sin build). Fichas de juego por persona en localStorage (`casinoRincon_v1__<Persona>`, más `_copia`; resumen `casinoResumen__<Persona>` con `deben` = vales por cumplir, que muestra la tarjeta del hub). No toca las monedas de Michi.
-- **Dieciocho juegos** registrados en `JUEGOS` (cada uno con `vista`, `conectar`, `ocupado` y `alSalir`, que paga lo que esté en el aire si se cierra la página). En `juegos.js`: ruleta, rueda, cajas, cohete, doble o nada, tragamonedas, minas, plinko, raspe y gane, dados y veintiuno. En `mas.js`, los más jugados en las plataformas de casino: lluvia de frutas (cascada 6×5 que paga por cantidad, con tiradas gratis y multiplicadores), limbo, mayor o menor, torres, keno, baccarat (con su historial en cuadritos) y video póker (Jotas o mejor 8/5, que como el veintiuno no se ajusta con la suerte). El vestíbulo los agrupa en `GRUPOS`, con «Lo más jugado» arriba. Hay regalo diario con racha (250 a 550) y préstamo de Michi si queda en cero.
+**Casino del Rincón** — `juegos/casino/` (`reglas.js`, `arte.js`, `nucleo.js`, `juegos.js`, `mas.js`, `premios.js`, `secreto.js`, sin build). Fichas de juego por persona en localStorage (`casinoRincon_v1__<Persona>`, más `_copia`; resumen `casinoResumen__<Persona>` con `deben` = vales por cumplir, que muestra la tarjeta del hub). No toca las monedas de Michi.
+- **Dieciocho juegos** registrados en `JUEGOS` (la forma de cada uno está explicada arriba de `nucleo.js`: `escena`, `boton`, `jugar`, `ocupado`, `alSalir`, que paga lo que esté en el aire si se cierra la página, y `soltar`, que devuelve la apuesta si no se abrió nada). `/juegos/casino/#ruleta` abre un juego directo. Los resultados se resuelven con temporizadores, nunca en el dibujo: con la pestaña oculta `requestAnimationFrame` se detiene. En `juegos.js`: ruleta, rueda, cajas, cohete, doble o nada, tragamonedas, minas, plinko, raspe y gane, dados y veintiuno. En `mas.js`, los más jugados en las plataformas de casino: lluvia de frutas (cascada 6×5 que paga por cantidad, con tiradas gratis y multiplicadores), limbo, mayor o menor, torres, keno, baccarat (con su historial en cuadritos) y video póker (Jotas o mejor 8/5, que como el veintiuno no se ajusta con la suerte). El vestíbulo los agrupa en `GRUPOS`, con «Lo más jugado» arriba. Hay regalo diario con racha (250 a 550) y préstamo de Michi si queda en cero.
 - **Para enganchar, sin trucos**: apuesta automática con condiciones de parada (`autoHTML`/`correrAuto`, para los juegos con `jugarRapido`), modo turbo (`C.turbo`; toda espera pasa por `ms()`) e historial de resultados en píldoras (`historialHTML`). No hay «casi gano» falsos: cada resultado sale del azar y se muestra tal cual.
 - **Lluvia de frutas no tiene probabilidades exactas**: `CASCADA.K` se ajustó simulando 800.000 jugadas para que devuelva 97%, y `CASCADA.stats` guarda lo medido (gana algo ~42%, tiradas gratis ~1 de cada 207). Si se cambian símbolos, pesos o pagos, hay que volver a medir. Mayor o menor, torres y minas cobran la ventaja de la casa una sola vez sobre el total, no en cada paso.
 - **`reglas.js` es la única fuente de pagos y probabilidades**, sin DOM: lo que se muestra en pantalla sale de las mismas funciones que pagan, así que los porcentajes que se ven son siempre los de verdad. Se prueba en Node (simulado contra exacto, con suerte 0,7/1/1,3).
+- **Lo que engancha**: la ruleta acepta varias fichas a la vez, el plinko tiene 8, 12 o 16 filas y tres riesgos, el veintiuno deja separar, en la lluvia de frutas se compran las tiradas gratis (35 veces la apuesta), hay una meta de premio, el club sube por jugadas y una carrera semanal entre los dos. La mochila guarda hasta 60 cosas.
 - **Factor de suerte** `s` = devolución ÷ 0,97: multiplica lo que paga cada juego (en el cohete, los dados y las minas entra en la probabilidad). El veintiuno no se ajusta.
 - **Premios de verdad**: tienda y ruleta de antojos (`config.premios`, con precio y peso). Un canje es un vale en `datos.casino.canjes` que ven los dos; lo marca cumplido quien lo debe. En la tienda las fichas se descuentan **solo si el vale subió**; el vale ganado en la ruleta va primero a `C.pendientes` y se sube en la próxima sincronización.
 - **Panel secreto de Diego** (`secreto.js`): es un easter egg. Se abre manteniendo apretado el contador de fichas unos 3 segundos (`MS_TOQUE_LARGO`), solo si en ese teléfono `rinconQuien = Diego`; mientras tanto no se ve nada y en otro teléfono no pasa nada. Fija la devolución por persona (50%–150%), una hora feliz con fin, los premios, el precio de la ruleta de antojos y el máximo por jugada, regala fichas (`regalos[persona]`, se cobran al sincronizar) y marca vales. Es un escondite, no seguridad.
@@ -246,8 +246,7 @@ Key functions: `guardar()`, `cargar()`, `programarGuardadoRemoto()`, `guardarRem
 
 ## Rules for editing
 
-- If `index.html` is modified, always sync the same change to `catalina-y-diego.html`.
-- Sube `CACHE_NAME` en `sw.js` cada vez que cambie `index.html` **o cualquier archivo de `juegos/`** (clínica, invernadero, observatorio, michi, pesadillas, metro). Un archivo nuevo de un juego también va en `APP_SHELL`.
+- Antes de publicar cualquier cambio de la portada o de los juegos: `npm test` y `node scripts/version.js`. Un archivo nuevo de un juego basta con cargarlo en su `index.html`: el script lo suma a `APP_SHELL`.
 - La portada no debe usar nada de la clínica sin `typeof`: `clinica.js` puede no estar cargado todavía.
 - Probar con `npm run local` (no toca Neon). Con `vercel dev` y la `DATABASE_URL` de producción se escribe el estado real.
 - El service worker solo guarda la portada bajo la clave `"/"`. Cualquier otra navegación se cachea con su propia URL: si no, entrar a `/juegos/invernadero/` dejaba el HTML del juego como página principal sin conexión.
@@ -263,7 +262,6 @@ Key functions: `guardar()`, `cargar()`, `programarGuardadoRemoto()`, `guardarRem
 
 ## Known risks
 
-- Last-write-wins sync: simultaneous edits from two devices can overwrite each other.
 - PIN is symbolic (not real security).
 - Cada despliegue de producción abre la portada en un navegador de Vercel sin localStorage (la foto del despliegue): todo lo que la portada guarde al cargar llega a Neon de verdad.
 - Large base64 photo payloads will bloat the Neon JSONB column.

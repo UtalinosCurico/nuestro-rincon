@@ -25,7 +25,7 @@ function hoyClave(t = Date.now()) {
   }
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function quien() { try { return localStorage.getItem('rinconQuien') || null; } catch (e) { return null; } }
+function quien() { return RinconNube.quien(); }
 const claveDe = (base, p) => base + '__' + (p || 'invitado');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const objeto = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
@@ -124,21 +124,15 @@ function regalarAMichi(monedas, xp) {
 const Nube = {
   lista: false, remoto: null, enVuelo: false,
   async leer() {
-    const r = await fetch(JUEGO.api + '?claves=' + JUEGO.rama, { cache: 'no-store' });
-    if (!r.ok) throw new Error('GET ' + r.status);
-    const j = await r.json();
-    const o = objeto(j && j.data && j.data[JUEGO.rama]);
+    const o = objeto(await RinconNube.leer(JUEGO.rama));
     o.marcador = objeto(o.marcador); o.diario = objeto(o.diario); o.respaldo = objeto(o.respaldo);
     this.remoto = o; this.lista = true;
     return o;
   },
   async escribir(mutar) {
     if (!this.lista) return false;
-    await this.leer();
-    mutar(this.remoto);
-    const r = await fetch(JUEGO.api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { [JUEGO.rama]: this.remoto } }) });
-    if (!r.ok) throw new Error('POST ' + r.status);
-    return true;
+    // `mutar` puede correr más de una vez (si el otro guardó justo antes): siempre sobre lo recién leído
+    return RinconNube.escribir(JUEGO.rama, async () => { mutar(await this.leer()); return this.remoto; });
   },
   async subir(res) {
     const q = quien(); if (!q || !PERFIL || this.enVuelo) return;
@@ -683,7 +677,7 @@ function hojaDia() {
 function hojaQuien() {
   const h = abrirHoja(`<h3>¿Quién va a jugar?</h3><p class="sub">Cada uno tiene sus récords.</p><div class="botones-hoja">${PERSONAS.map(p => `<button class="boton grande" data-p="${p}"><span class="b-emo">${p === 'Catalina' ? '🌸' : '🚆'}</span><span class="b-txt"><b>${p}</b></span></button>`).join('')}</div>`);
   h.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
-    try { localStorage.setItem('rinconQuien', b.dataset.p); } catch (e) { /* nada */ }
+    guardarPerfil(); RinconNube.fijarQuien(b.dataset.p);
     PERFIL = leerPerfil(b.dataset.p) || normalizarPerfil({ duenio: b.dataset.p });
     cerrarHoja(); mostrarMenu();
   });

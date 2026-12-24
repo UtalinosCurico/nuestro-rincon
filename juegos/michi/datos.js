@@ -1,9 +1,9 @@
 /* ============================================================
    LA CASITA DE MICHI — catálogo
    Todo lo que se puede comer, comprar, ponerse, ganar y jugar.
-   Los ids de ropa, sombreros y accesorios son los mismos del
-   Rincón de juegos (index.html), así la portada puede dibujar a
-   Michi tal como está vestido aquí.
+   Los dibujos de la ropa, los sombreros, los accesorios y los
+   pelajes están en michi.js (con los mismos ids), que también usan
+   la portada, las Pesadillas y el Expediente.
    ============================================================ */
 const JUEGO = {
   clave: 'michiRincon_v1',
@@ -29,9 +29,12 @@ const PIEZAS = [
   { id: 'cocina',     nombre: 'Cocina',      papel: 'baldosa', piso: 'madera' },
   { id: 'bano',       nombre: 'Baño',        papel: 'azulejo', piso: 'damero' },
   { id: 'dormitorio', nombre: 'Pieza',       papel: 'estrellas', piso: 'alfombra' },
-  { id: 'juegos',     nombre: 'Sala de juegos', papel: 'rayas', piso: 'madera' },
+  { id: 'juegos',     nombre: 'Juegos',      papel: 'rayas', piso: 'madera' },
   { id: 'vestidor',   nombre: 'Vestidor',    papel: 'flores', piso: 'alfombra' },
+  { id: 'patio',      nombre: 'Patio',       papel: 'nubes', piso: 'pasto', fuera: true },
 ];
+/* Qué pieza arregla cada necesidad: tocar la necesidad lleva allá. */
+const PIEZA_DE = { hambre: 'cocina', limpieza: 'bano', energia: 'dormitorio', animo: 'patio' };
 
 /* llena: cuánto sube el hambre. animo/energia: extra. sucio: cuánto ensucia. */
 const COMIDAS = [
@@ -53,7 +56,22 @@ const COMIDAS = [
   { id: 'miel',      nombre: 'Pastelito de miel',  emoji: '🍯', precio: 13, llena: 18, animo: 10, nivel: 6 },
   { id: 'torta',     nombre: 'Torta de cumple',    emoji: '🎂', precio: 30, llena: 40, animo: 20, sucio: 6, nivel: 6 },
   { id: 'pollo',     nombre: 'Pollito asado',      emoji: '🍗', precio: 18, llena: 40, animo: 4, sucio: 4, nivel: 7 },
+  { id: 'zanahoria', nombre: 'Zanahoria',          emoji: '🥕', precio: 8,  llena: 16, energia: 3, nivel: 3 },
+  { id: 'choclo',    nombre: 'Choclo',             emoji: '🌽', precio: 10, llena: 22, animo: 3, nivel: 5 },
+  { id: 'zapallo',   nombre: 'Zapallo',            emoji: '🎃', precio: 14, llena: 34, animo: 4, nivel: 8 },
+  { id: 'pandepascua', nombre: 'Pan de Pascua',    emoji: '🍰', precio: 12, llena: 24, animo: 12, nivel: 1, meses: [12, 1] },
+  { id: 'galleta',   nombre: 'Galletas',           emoji: '🍪', precio: 7,  llena: 10, animo: 8, sucio: 1, nivel: 2 },
 ];
+
+/* El huerto del patio: crece aunque la app esté cerrada. */
+const CULTIVOS = [
+  { id: 'frutilla',  nombre: 'Frutillas', min: 20,   da: 2, precio: 6,  nivel: 1 },
+  { id: 'zanahoria', nombre: 'Zanahorias', min: 60,  da: 3, precio: 10, nivel: 2 },
+  { id: 'choclo',    nombre: 'Choclos',   min: 180,  da: 4, precio: 16, nivel: 4 },
+  { id: 'sandia',    nombre: 'Sandías',   min: 480,  da: 5, precio: 22, nivel: 6 },
+  { id: 'zapallo',   nombre: 'Zapallos',  min: 1080, da: 6, precio: 30, nivel: 9 },
+];
+const CAMAS_HUERTO = 3;
 
 const POCIONES = [
   { id: 'medicina',  nombre: 'Jarabe',            emoji: '💊', precio: 35, desc: 'Cura a Michi cuando está enfermito', nivel: 1 },
@@ -66,7 +84,7 @@ const POCIONES = [
   { id: 'arcoiris',  nombre: 'Pelaje arcoíris',   emoji: '🦄', precio: 90, desc: 'Pelaje de colores por dos horas', nivel: 7 },
 ];
 
-/* Ropa: se dibuja en SVG (michi.js). Sombreros y accesorios: emoji encima. */
+/* `meses`: prendas de temporada, se venden solo en esos meses (después se quedan). */
 const ROPA = [
   { id: 'ropa:sueter',   slot: 'ropa', nombre: 'Suéter',       emoji: '🧶', precio: 35,  nivel: 1 },
   { id: 'ropa:rayas',    slot: 'ropa', nombre: 'Polera',       emoji: '👕', precio: 40,  nivel: 1 },
@@ -78,34 +96,52 @@ const ROPA = [
   { id: 'ropa:esmoquin', slot: 'ropa', nombre: 'Esmoquin',     emoji: '🤵', precio: 120, nivel: 6 },
   { id: 'ropa:corazones', slot: 'ropa', nombre: 'Polerón de corazones', emoji: '💗', precio: 110, nivel: 7 },
   { id: 'ropa:futbol',   slot: 'ropa', nombre: 'Camiseta de fútbol', emoji: '⚽', precio: 90, nivel: 5 },
-  { id: 'sombrero:flor',     slot: 'sombrero', donde: 'arriba', nombre: 'Flor',      emoji: '🌸', precio: 30,  nivel: 1 },
-  { id: 'sombrero:mono',     slot: 'sombrero', donde: 'arriba', nombre: 'Moñito',    emoji: '🎀', precio: 35,  nivel: 1 },
-  { id: 'sombrero:gorro',    slot: 'sombrero', donde: 'arriba', nombre: 'Jockey',    emoji: '🧢', precio: 50,  nivel: 2 },
-  { id: 'sombrero:pamela',   slot: 'sombrero', donde: 'arriba', nombre: 'Pamela',    emoji: '👒', precio: 55,  nivel: 3 },
-  { id: 'sombrero:vaquero',  slot: 'sombrero', donde: 'arriba', nombre: 'Vaquero',   emoji: '🤠', precio: 60,  nivel: 3 },
-  { id: 'sombrero:birrete',  slot: 'sombrero', donde: 'arriba', nombre: 'Birrete',   emoji: '🎓', precio: 65,  nivel: 4 },
-  { id: 'sombrero:sombrero', slot: 'sombrero', donde: 'arriba', nombre: 'Sombrero de copa', emoji: '🎩', precio: 70, nivel: 4 },
-  { id: 'sombrero:corona',   slot: 'sombrero', donde: 'arriba', nombre: 'Corona',    emoji: '👑', precio: 150, nivel: 8 },
-  { id: 'accesorio:gafas',   slot: 'accesorio', donde: 'ojos',   nombre: 'Lentes',     emoji: '👓', precio: 30, nivel: 1 },
-  { id: 'accesorio:lentes',  slot: 'accesorio', donde: 'ojos',   nombre: 'Lentes de sol', emoji: '🕶️', precio: 35, nivel: 2 },
-  { id: 'accesorio:cascabel', slot: 'accesorio', donde: 'cuello', nombre: 'Cascabel', emoji: '🔔', precio: 40, nivel: 1 },
-  { id: 'accesorio:collar',  slot: 'accesorio', donde: 'cuello', nombre: 'Collar de flores', emoji: '💐', precio: 40, nivel: 2 },
-  { id: 'accesorio:bufanda', slot: 'accesorio', donde: 'cuello', nombre: 'Bufanda',    emoji: '🧣', precio: 45, nivel: 3 },
-  { id: 'accesorio:medalla', slot: 'accesorio', donde: 'cuello', nombre: 'Medalla',    emoji: '🏅', precio: 50, nivel: 4 },
-  { id: 'accesorio:corazon', slot: 'accesorio', donde: 'cuello', nombre: 'Corazón',    emoji: '💖', precio: 55, nivel: 5 },
+  { id: 'ropa:marinero', slot: 'ropa', nombre: 'Marinero',     emoji: '⚓', precio: 160, nivel: 8 },
+  { id: 'ropa:jardinera', slot: 'ropa', nombre: 'Jardinera',   emoji: '🥕', precio: 180, nivel: 9 },
+  { id: 'ropa:poncho',   slot: 'ropa', nombre: 'Chamanto',     emoji: '🐎', precio: 240, nivel: 11 },
+  { id: 'ropa:navidad',  slot: 'ropa', nombre: 'Chaleco navideño', emoji: '🎄', precio: 120, nivel: 1, meses: [12, 1] },
+  { id: 'sombrero:flor',     slot: 'sombrero', nombre: 'Flor',      emoji: '🌸', precio: 30,  nivel: 1 },
+  { id: 'sombrero:mono',     slot: 'sombrero', nombre: 'Moñito',    emoji: '🎀', precio: 35,  nivel: 1 },
+  { id: 'sombrero:gorro',    slot: 'sombrero', nombre: 'Jockey',    emoji: '🧢', precio: 50,  nivel: 2 },
+  { id: 'sombrero:pamela',   slot: 'sombrero', nombre: 'Pamela',    emoji: '👒', precio: 55,  nivel: 3 },
+  { id: 'sombrero:vaquero',  slot: 'sombrero', nombre: 'Vaquero',   emoji: '🤠', precio: 60,  nivel: 3 },
+  { id: 'sombrero:birrete',  slot: 'sombrero', nombre: 'Birrete',   emoji: '🎓', precio: 65,  nivel: 4 },
+  { id: 'sombrero:sombrero', slot: 'sombrero', nombre: 'Sombrero de copa', emoji: '🎩', precio: 70, nivel: 4 },
+  { id: 'sombrero:corona',   slot: 'sombrero', nombre: 'Corona',    emoji: '👑', precio: 150, nivel: 8 },
+  { id: 'sombrero:chef',     slot: 'sombrero', nombre: 'Gorro de chef', emoji: '👨‍🍳', precio: 170, nivel: 9 },
+  { id: 'sombrero:chupalla', slot: 'sombrero', nombre: 'Chupalla',  emoji: '👒', precio: 190, nivel: 10 },
+  { id: 'sombrero:audifonos', slot: 'sombrero', nombre: 'Audífonos', emoji: '🎧', precio: 260, nivel: 12 },
+  { id: 'sombrero:rana',     slot: 'sombrero', nombre: 'Gorro de rana', emoji: '🐸', precio: 320, nivel: 14 },
+  { id: 'sombrero:pascuero', slot: 'sombrero', nombre: 'Viejito Pascuero', emoji: '🎅', precio: 90, nivel: 1, meses: [12, 1] },
+  { id: 'sombrero:reno',     slot: 'sombrero', nombre: 'Cachitos de reno', emoji: '🦌', precio: 110, nivel: 1, meses: [12, 1] },
+  { id: 'accesorio:gafas',   slot: 'accesorio', nombre: 'Lentes',     emoji: '👓', precio: 30, nivel: 1 },
+  { id: 'accesorio:lentes',  slot: 'accesorio', nombre: 'Lentes de sol', emoji: '🕶️', precio: 35, nivel: 2 },
+  { id: 'accesorio:cascabel', slot: 'accesorio', nombre: 'Cascabel', emoji: '🔔', precio: 40, nivel: 1 },
+  { id: 'accesorio:collar',  slot: 'accesorio', nombre: 'Collar de flores', emoji: '💐', precio: 40, nivel: 2 },
+  { id: 'accesorio:bufanda', slot: 'accesorio', nombre: 'Bufanda',    emoji: '🧣', precio: 45, nivel: 3 },
+  { id: 'accesorio:medalla', slot: 'accesorio', nombre: 'Medalla',    emoji: '🏅', precio: 50, nivel: 4 },
+  { id: 'accesorio:corazon', slot: 'accesorio', nombre: 'Corazón',    emoji: '💖', precio: 55, nivel: 5 },
+  { id: 'accesorio:panuelo', slot: 'accesorio', nombre: 'Pañuelo',    emoji: '🧣', precio: 95, nivel: 7 },
+  { id: 'accesorio:enamorado', slot: 'accesorio', nombre: 'Lentes de corazón', emoji: '💘', precio: 210, nivel: 10 },
+  { id: 'accesorio:alas',    slot: 'accesorio', nombre: 'Alitas',     emoji: '🪽', precio: 450, nivel: 15 },
 ];
+const deTemporada = x => !x.meses || x.meses.includes(+hoyClave().slice(5, 7));
 
 /* Pelajes permanentes (la poción arcoíris es temporal). */
 const PELAJES = [
-  { id: 'crema',   nombre: 'Crema',   precio: 0,   nivel: 1, c: { cuerpo: '#efdcb4', cabeza: '#f3e6c8', oscuro: '#e7d2a6', oreja: '#ecd3d8', ojo: '#3d3a33' } },
-  { id: 'naranja', nombre: 'Atigrado', precio: 150, nivel: 2, c: { cuerpo: '#f2b16b', cabeza: '#f6c58a', oscuro: '#e08f45', oreja: '#f6c9c4', ojo: '#3d3a33' } },
-  { id: 'gris',    nombre: 'Gris',    precio: 150, nivel: 3, c: { cuerpo: '#b8bcc6', cabeza: '#cdd0d8', oscuro: '#9aa0ad', oreja: '#efcdd5', ojo: '#2f3340' } },
-  { id: 'blanco',  nombre: 'Blanco',  precio: 200, nivel: 4, c: { cuerpo: '#f4f1ea', cabeza: '#ffffff', oscuro: '#e2ddd2', oreja: '#f3cbd5', ojo: '#3a5a8a' } },
-  { id: 'negro',   nombre: 'Negro',   precio: 250, nivel: 5, c: { cuerpo: '#4b4747', cabeza: '#5b5656', oscuro: '#373333', oreja: '#c98e9b', ojo: '#e3c45a' } },
-  { id: 'rosa',    nombre: 'Rosado',  precio: 300, nivel: 6, c: { cuerpo: '#f3bfd0', cabeza: '#f8d4e0', oscuro: '#e7a3bb', oreja: '#fde6ee', ojo: '#5a3a4a' } },
-  { id: 'celeste', nombre: 'Celeste', precio: 350, nivel: 7, c: { cuerpo: '#b5d8f0', cabeza: '#cfe6f6', oscuro: '#94c2e3', oreja: '#f6d6e2', ojo: '#2c4a6a' } },
-  { id: 'lila',    nombre: 'Lila',    precio: 400, nivel: 8, c: { cuerpo: '#cdb9ec', cabeza: '#ddd0f3', oscuro: '#b59fdf', oreja: '#f6d9e9', ojo: '#3f2f63' } },
-  { id: 'dorado',  nombre: 'Dorado',  precio: 600, nivel: 10, c: { cuerpo: '#e9c46a', cabeza: '#f2d68d', oscuro: '#d4a94a', oreja: '#f7d9c4', ojo: '#5a3d16' } },
+  { id: 'crema',   nombre: 'Crema',    precio: 0,    nivel: 1 },
+  { id: 'naranja', nombre: 'Atigrado', precio: 150,  nivel: 2 },
+  { id: 'gris',    nombre: 'Gris',     precio: 150,  nivel: 3 },
+  { id: 'blanco',  nombre: 'Blanco',   precio: 200,  nivel: 4 },
+  { id: 'negro',   nombre: 'Negro',    precio: 250,  nivel: 5 },
+  { id: 'rosa',    nombre: 'Rosado',   precio: 300,  nivel: 6 },
+  { id: 'celeste', nombre: 'Celeste',  precio: 350,  nivel: 7 },
+  { id: 'lila',    nombre: 'Lila',     precio: 400,  nivel: 8 },
+  { id: 'calico',  nombre: 'Tres colores', precio: 500, nivel: 9 },
+  { id: 'dorado',  nombre: 'Dorado',   precio: 600,  nivel: 10 },
+  { id: 'siames',  nombre: 'Siamés',   precio: 700,  nivel: 12 },
+  { id: 'frac',    nombre: 'De frac',  precio: 800,  nivel: 14 },
+  { id: 'galaxia', nombre: 'Galaxia',  precio: 1500, nivel: 18 },
 ];
 
 /* Decoración: papeles y pisos se compran una vez y se usan en cualquier pieza. */
@@ -131,25 +167,28 @@ const PISOS = [
   { id: 'arena',     nombre: 'Arena',     precio: 110, nivel: 6 },
 ];
 
-/* pago: monedas por punto. tope: máximo por partida. */
+/* pago: monedas por punto. tope: máximo por partida. metas: bronce, plata,
+   oro y diamante. fondo: los dos colores de su tapa. */
 const MINIJUEGOS = [
-  { id: 'lluvia',   nombre: 'Lluvia de comida', emoji: '🍓', nivel: 1, pago: 0.5,  tope: 60,
-    desc: 'Atrapa la comida que cae. Esquiva los ajíes y las bombas.', como: 'Arrastra el dedo para mover a Michi' },
-  { id: 'burbujas', nombre: 'Burbujas',         emoji: '🫧', nivel: 1, pago: 0.08, tope: 70,
+  { id: 'burbujas', nombre: 'Burbujas',         emoji: '🫧', nivel: 1, pago: 0.08, tope: 70, metas: [1500, 3500, 6000, 10000], fondo: ['#e9ddff', '#ffc9e0'],
     desc: 'Revienta grupos de dos o más burbujas del mismo color. Mientras más grande el grupo, más puntos.', como: 'Toca un grupo de burbujas' },
-  { id: 'memoria',  nombre: 'Memoria',          emoji: '🃏', nivel: 1, pago: 0.22, tope: 60,
+  { id: 'lluvia',   nombre: 'Lluvia de comida', emoji: '🍓', nivel: 1, pago: 0.5,  tope: 60, metas: [40, 120, 250, 450], fondo: ['#c9ebff', '#fff1c9'],
+    desc: 'Atrapa la comida que cae. Esquiva los ajíes y las bombas.', como: 'Arrastra el dedo para mover a Michi' },
+  { id: 'memoria',  nombre: 'Memoria',          emoji: '🃏', nivel: 1, pago: 0.22, tope: 60, metas: [150, 350, 600, 1000], fondo: ['#fff0d2', '#ffd0dd'],
     desc: 'Encuentra las parejas antes de que se acabe el tiempo.', como: 'Toca dos cartas' },
-  { id: 'nubes',    nombre: 'Hasta las nubes',  emoji: '☁️', nivel: 2, pago: 0.05, tope: 80,
+  { id: 'nubes',    nombre: 'Hasta las nubes',  emoji: '☁️', nivel: 2, pago: 0.05, tope: 80, metas: [400, 900, 1600, 3000], fondo: ['#b7e0ff', '#e6d9ff'],
     desc: 'Salta de nube en nube lo más alto que puedas. Las nubes grises se rompen.', como: 'Toca a la izquierda o derecha para moverte' },
-  { id: 'color',    nombre: 'Toca el color',    emoji: '🎨', nivel: 3, pago: 0.6,  tope: 60,
+  { id: 'color',    nombre: 'Toca el color',    emoji: '🎨', nivel: 3, pago: 0.6,  tope: 60, metas: [20, 50, 90, 160], fondo: ['#fff6df', '#c8f0d8'],
     desc: 'Toca el color que DICE la palabra, no el color de la tinta.', como: 'Rápido: el tiempo se acorta' },
-  { id: 'caida',    nombre: 'Caída libre',      emoji: '🪂', nivel: 4, pago: 0.06, tope: 70,
+  { id: 'caida',    nombre: 'Caída libre',      emoji: '🪂', nivel: 4, pago: 0.06, tope: 70, metas: [200, 400, 700, 1200], fondo: ['#a9e0ff', '#d8f5d0'],
     desc: 'Michi cae entre ramas: pasa por los huecos y junta monedas.', como: 'Arrastra el dedo para moverte' },
-  { id: 'penales',  nombre: 'Penales',          emoji: '⚽', nivel: 5, pago: 0.5,  tope: 60,
+  { id: 'penales',  nombre: 'Penales',          emoji: '⚽', nivel: 5, pago: 0.5,  tope: 60, metas: [60, 110, 150, 190], fondo: ['#c4edb0', '#8fd383'],
     desc: 'Diez penales contra el arquero. Las esquinas valen doble.', como: 'Desliza el dedo hacia el arco' },
-  { id: 'dice',     nombre: 'Michi dice',       emoji: '🎵', nivel: 6, pago: 0.3,  tope: 60,
+  { id: 'dice',     nombre: 'Michi dice',       emoji: '🎵', nivel: 6, pago: 0.3,  tope: 60, metas: [50, 80, 120, 180], fondo: ['#c9bdf5', '#8d79d6'],
     desc: 'Repite la melodía. Cada ronda suma una nota.', como: 'Toca las patitas en orden' },
 ];
+const NOMBRE_MEDALLA = ['', 'Bronce', 'Plata', 'Oro', 'Diamante'];
+const PREMIO_MEDALLA = [0, 20, 50, 120, 300];
 
 /* Misiones diarias: se sortean tres cada día. */
 const MISIONES = [
@@ -161,17 +200,20 @@ const MISIONES = [
   { id: 'record',  txt: () => 'Supera tu récord en un minijuego', metas: [1], premio: 40 },
   { id: 'dormir',  txt: () => 'Déjalo dormir hasta llenar su energía', metas: [1], premio: 30 },
   { id: 'vestir',  txt: () => 'Cámbiale la pinta', metas: [1], premio: 15 },
+  { id: 'pluma',   txt: n => `Juega con la pluma: que la atrape ${n} veces`, metas: [6, 10, 15], premio: 25 },
+  { id: 'cosechar', txt: n => n > 1 ? `Cosecha ${n} veces en el huerto` : 'Cosecha algo del huerto', metas: [1, 2], premio: 30 },
+  { id: 'deldia',  txt: () => 'Juega el minijuego del día', metas: [1], premio: 25 },
 ];
 
 /* Regalo diario: se avanza un día por cada día seguido que entras. */
 const DIARIO = [
-  { monedas: 20 },
   { monedas: 30 },
-  { monedas: 40, comida: 'pizza' },
-  { monedas: 50 },
-  { monedas: 70, pocion: 'energia' },
-  { monedas: 90 },
-  { monedas: 150, sorpresa: true },
+  { monedas: 40 },
+  { monedas: 50, comida: 'pizza' },
+  { monedas: 65 },
+  { monedas: 80, pocion: 'energia' },
+  { monedas: 110 },
+  { monedas: 200, sorpresa: true },
 ];
 
 const RULETA = [
@@ -193,7 +235,7 @@ const LOGROS = [
   { id: 'dormilon',      emoji: '😴', nombre: 'Dormilón',      txt: 'Déjalo dormir hasta llenarse 5 veces', premio: 50, meta: 5, val: E => E.stats.siestas },
   { id: 'regalon',       emoji: '🥰', nombre: 'Regalón',       txt: 'Hazle 100 cariños',       premio: 50, meta: 100, val: E => E.stats.carinos },
   { id: 'jugador',       emoji: '🎮', nombre: 'Jugador',       txt: 'Juega 25 minijuegos',     premio: 60, meta: 25, val: E => E.stats.partidas },
-  { id: 'todos',         emoji: '🗺️', nombre: 'De todo un poco', txt: 'Juega los 8 minijuegos', premio: 80, meta: 8, val: E => Object.keys(E.records).filter(k => E.records[k] > 0).length },
+  { id: 'todos',         emoji: '🗺️', nombre: 'De todo un poco', txt: 'Juega 8 minijuegos distintos', premio: 80, meta: 8, val: E => Object.keys(E.records).filter(k => E.records[k] > 0).length },
   { id: 'nivel5',        emoji: '⭐', nombre: 'Nivel 5',       txt: 'Llega a nivel 5',         premio: 60, meta: 5, val: E => nivelDe(E.xp) },
   { id: 'nivel10',       emoji: '🌟', nombre: 'Nivel 10',      txt: 'Llega a nivel 10',        premio: 120, meta: 10, val: E => nivelDe(E.xp) },
   { id: 'nivel20',       emoji: '💫', nombre: 'Nivel 20',      txt: 'Llega a nivel 20',        premio: 250, meta: 20, val: E => nivelDe(E.xp) },
@@ -211,6 +253,16 @@ const LOGROS = [
   { id: 'r_caida',       emoji: '🪂', nombre: 'Paracaidista',  txt: '600 puntos en Caída libre', premio: 40, meta: 600, val: E => E.records.caida || 0 },
   { id: 'r_penales',     emoji: '⚽', nombre: 'Goleador',      txt: '80 puntos en Penales',     premio: 40, meta: 80, val: E => E.records.penales || 0 },
   { id: 'r_dice',        emoji: '🎵', nombre: 'Oído de oro',   txt: 'Llega a 10 rondas en Michi dice', premio: 40, meta: 100, val: E => E.records.dice || 0 },
+  { id: 'oros',          emoji: '🥇', nombre: 'Vitrina de oro', txt: 'Medalla de oro en 5 minijuegos', premio: 200, meta: 5, val: () => medallasDe(3) },
+  { id: 'diamantes',     emoji: '💎', nombre: 'Puro brillo',   txt: 'Medalla de diamante en 3 minijuegos', premio: 400, meta: 3, val: () => medallasDe(4) },
+  { id: 'huertero',      emoji: '🥕', nombre: 'Mano de monja', txt: 'Cosecha 10 veces',        premio: 60, meta: 10, val: E => E.stats.cosechas },
+  { id: 'huertero2',     emoji: '🌽', nombre: 'Agricultor',    txt: 'Cosecha 60 veces',        premio: 200, meta: 60, val: E => E.stats.cosechas },
+  { id: 'cazador',       emoji: '🪶', nombre: 'Cazador de plumas', txt: 'Que atrape la pluma 100 veces', premio: 80, meta: 100, val: E => E.stats.pluma },
+  { id: 'vecino',        emoji: '🎁', nombre: 'Buen vecino',   txt: 'Deja 5 regalos en la otra casita', premio: 120, meta: 5, val: E => E.stats.regalos },
+  { id: 'hogar',         emoji: '🏡', nombre: 'Hogar, dulce hogar', txt: 'Ten 5 objetos de decoración', premio: 150, meta: 5, val: E => Object.keys(E.objetos).length },
+  { id: 'hogar2',        emoji: '✨', nombre: 'Casa de revista', txt: 'Ten todos los objetos', premio: 600, meta: 17, val: E => Object.keys(E.objetos).length },
+  { id: 'nivel30',       emoji: '🚀', nombre: 'Nivel 30',      txt: 'Llega a nivel 30',        premio: 500, meta: 30, val: E => nivelDe(E.xp) },
+  { id: 'millonario',    emoji: '🏦', nombre: 'Platudo',       txt: 'Gana 15.000 monedas en total', premio: 300, meta: 15000, val: E => E.stats.monedasGanadas },
 ];
 
 /* Lo que dice Michi. {n} = su nombre, {p} = quien juega. */
@@ -220,6 +272,10 @@ const FRASES = {
   energia:  ['Tengo sueñito…', '*bostezo*', 'Se me cierran los ojitos'],
   animo:    ['Me aburro…', '¿Jugamos a algo?', 'Hazme cariño 🥺'],
   enfermo:  ['No me siento bien…', 'Creo que necesito mi jarabe 💊'],
+  abuela:   ['La abuela me hizo pancito 🍞', 'Te eché de menos', '¡Volviste!'],
+  pluma:    ['¡La tengo!', '¡Es mía!', '¡Otra vez!', 'Soy un tigre 🐯'],
+  patio:    ['Qué rico el solcito', 'Escuché un pajarito', '¿Qué plantamos?', 'La cordillera se ve linda hoy'],
+  navidad:  ['¿Viene el Viejito Pascuero?', 'Me porté bien este año (casi)', 'Quiero pan de Pascua 🍰'],
   feliz:    ['¡Miau! 💛', 'Te quiero mucho', '¡Eres mi persona favorita!', 'Qué rico estar aquí contigo', '¿Jugamos?', 'Prr prr prr…'],
   catalina: ['Catalina, eres la mejor 🌷', 'Diego te manda un abrazo grande 💛', '¿Sabías que Diego te quiere un montón?', 'Me encanta cuando vienes a verme'],
   diego:    ['Diego, ¿ya le dijiste a Catalina que la quieres hoy?', 'Hola, Diego 🌿'],
