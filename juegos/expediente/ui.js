@@ -18,7 +18,7 @@ function hoyClave(t = Date.now()) {
   if (FECHA_CHILE) { try { const p = {}; for (const x of FECHA_CHILE.formatToParts(d)) p[x.type] = x.value; if (p.year && p.month && p.day) return `${p.year}-${p.month}-${p.day}`; } catch (e) { /* reloj del aparato */ } }
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function quien() { try { return localStorage.getItem('rinconQuien') || null; } catch (e) { return null; } }
+function quien() { return RinconNube.quien(); }
 const claveDe = (base, p) => base + '__' + (p || 'invitado');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const objeto = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
@@ -108,7 +108,7 @@ function regalarAMichi(monedas, xp) {
   } catch (e) { /* nada */ }
 }
 function apariencia() {
-  try { const r = JSON.parse(localStorage.getItem('michiResumen__' + (quien() || 'invitado')) || 'null'); if (r) return { pelaje: r.pelaje || 'crema', ropa: r.ropa || null, nombre: r.nombre || 'Michi' }; } catch (e) { /* por defecto */ }
+  try { const r = JSON.parse(localStorage.getItem('michiResumen__' + (quien() || 'invitado')) || 'null'); if (r) return { pelaje: r.pelaje || 'crema', ropa: r.ropa || null, sombrero: r.sombrero || null, accesorio: r.accesorio || null, nombre: r.nombre || 'Michi' }; } catch (e) { /* por defecto */ }
   return { pelaje: 'crema', ropa: null, nombre: 'Michi' };
 }
 function guardarCaso() { if (UI.caso && UI.prog) PERFIL.casos[UI.caso.id] = UI.prog; guardarPerfil(); }
@@ -119,21 +119,15 @@ function guardarCaso() { if (UI.caso && UI.prog) PERFIL.casos[UI.caso.id] = UI.p
 const Nube = {
   lista: false, remoto: null, enVuelo: false,
   async leer() {
-    const r = await fetch(JUEGO.api + '?claves=' + JUEGO.rama, { cache: 'no-store' });
-    if (!r.ok) throw new Error('GET ' + r.status);
-    const j = await r.json();
-    const o = objeto(j && j.data && j.data[JUEGO.rama]);
+    const o = objeto(await RinconNube.leer(JUEGO.rama));
     o.marcador = objeto(o.marcador); o.diario = objeto(o.diario); o.respaldo = objeto(o.respaldo);
     this.remoto = o; this.lista = true;
     return o;
   },
   async escribir(mutar) {
     if (!this.lista) return false;
-    await this.leer();
-    mutar(this.remoto);
-    const r = await fetch(JUEGO.api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { [JUEGO.rama]: this.remoto } }) });
-    if (!r.ok) throw new Error('POST ' + r.status);
-    return true;
+    // `mutar` puede correr más de una vez (si el otro guardó justo antes): siempre sobre lo recién leído
+    return RinconNube.escribir(JUEGO.rama, async () => { mutar(await this.leer()); return this.remoto; });
   },
   async subir(dia) {
     const q = quien(); if (!q || !PERFIL || this.enVuelo) return;
@@ -244,7 +238,7 @@ function hojaQuien(obligatorio) {
     <div class="acciones">${PERSONAS.map(p => `<button class="acc ${p === quien() ? 'oro' : ''}" data-p="${p}">${p}</button>`).join('')}${obligatorio ? '' : '<button class="acc suave" id="qNo">Cancelar</button>'}</div>`, !obligatorio);
   t.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
     guardarPerfil();
-    try { localStorage.setItem('rinconQuien', b.dataset.p); } catch (e) { /* nada */ }
+    RinconNube.fijarQuien(b.dataset.p);
     PERFIL = leerPerfil(b.dataset.p) || normalizarPerfil({ duenio: b.dataset.p });
     cerrarTarjeta(); guardarPerfil(); Nube.leer().then(mostrarMenu).catch(mostrarMenu); mostrarMenu();
   });
@@ -626,7 +620,7 @@ function iniciarBusqueda(i) {
   b.meta = Math.min(b.meta, b.objetos.length);
   $('#bEscena').innerHTML = `<div class="capa">${escenaSVG(b.esc, 'fondo')}</div><div class="capa" id="bObjs">${b.objetos.map((o, k) => `<span class="obj" data-k="${k}" style="left:${o.x}px;top:${o.y - o.t}px;font-size:${(o.t * .9).toFixed(1)}px;width:${o.t}px;transform:rotate(${o.rot}deg)${o.flip ? ' scaleX(-1)' : ''}">${OBJETO[o.id].e}</span>`).join('')}</div><div class="capa frente">${escenaSVG(b.esc, 'frente')}</div>`;
   const a = apariencia();
-  $('#bMichi').innerHTML = typeof michiSVG === 'function' ? michiSVG({ pelaje: a.pelaje, ropa: a.ropa, ojos: 'normal', boca: 'sonrisa' }) : '<span class="emo" style="font-size:34px">🐱</span>';
+  $('#bMichi').innerHTML = michiSVG({ pelaje: a.pelaje, ropa: a.ropa, sombrero: a.sombrero, accesorio: a.accesorio, ojos: 'normal', boca: 'sonrisa' });
   $('.b-cuenta small').textContent = '/ ' + b.meta;
   mostrar('pBuscar');
   disponerBusqueda();

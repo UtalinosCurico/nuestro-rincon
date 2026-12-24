@@ -13,7 +13,7 @@ const UI = { tab: 'sitio', filtro: 'todos', hoja: null, sucio: true, ultimoPanel
    QUIÉN JUEGA Y GUARDADO LOCAL
    Misma clave que la clínica y el invernadero: `rinconQuien`.
    ============================================================ */
-function quien() { try { return localStorage.getItem('rinconQuien') || null; } catch (e) { return null; } }
+function quien() { return RinconNube.quien(); }
 function laOtra() { const q = quien(); return PERSONAS.find(p => p !== q) || null; }
 function claveDe(p) { return JUEGO.clave + '__' + (p || 'invitado'); }
 
@@ -81,10 +81,8 @@ function paqueteRespaldo() {
 const Nube = {
   lista: false, remoto: null, estado: 'apagada', enVuelo: false, ultimoMarcador: 0, ultimoRespaldo: 0, firma: '',
   async leer() {
-    const r = await fetch(JUEGO.api + '?claves=' + JUEGO.rama, { cache: 'no-store' });
-    if (!r.ok) throw new Error('GET ' + r.status);
-    const j = await r.json();
-    const o = (j && j.data && j.data[JUEGO.rama] && typeof j.data[JUEGO.rama] === 'object') ? j.data[JUEGO.rama] : {};
+    const guardado = await RinconNube.leer(JUEGO.rama);
+    const o = guardado && typeof guardado === 'object' && !Array.isArray(guardado) ? guardado : {};
     if (!o.marcador || typeof o.marcador !== 'object') o.marcador = {};
     if (!o.respaldo || typeof o.respaldo !== 'object') o.respaldo = {};
     if (!Array.isArray(o.cielo)) o.cielo = [];
@@ -93,14 +91,8 @@ const Nube = {
   },
   async escribir(mutar) {
     if (!this.lista) return false;
-    await this.leer();
-    mutar(this.remoto);
-    const r = await fetch(JUEGO.api, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: { [JUEGO.rama]: this.remoto } }),
-    });
-    if (!r.ok) throw new Error('POST ' + r.status);
-    return true;
+    // `mutar` puede correr más de una vez (si el otro guardó justo antes): siempre sobre lo recién leído
+    return RinconNube.escribir(JUEGO.rama, async () => { mutar(await this.leer()); return this.remoto; });
   },
   resumen() {
     const mejor = E.descubrimientos.reduce((m, d) => (!m || d.r > m.r) ? d : m, null);
@@ -1079,7 +1071,7 @@ function fijarQuien(p) {
   if (E && antes) guardar(true);
   // si jugabas sin decir quién eras, ese observatorio pasa a ser tuyo
   const adopta = !antes && E && progresoDe(E) > 20 && !leerLocal(p);
-  try { localStorage.setItem('rinconQuien', p); } catch (e) {}
+  RinconNube.fijarQuien(p);
   if (adopta) {
     E.duenio = p;
     try { localStorage.removeItem(claveDe(null)); localStorage.removeItem(claveDe(null) + '_copia'); } catch (e) {}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#15281f">
+<meta name="theme-color" content="#0b1512">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="description" content="Casino del Rincón: ruleta, veintiuno, tragamonedas, plinko, minas y más, con fichas de juego que se cambian por premios de verdad.">
@@ -13,24 +13,27 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
 <header class="cab">
-  <button class="redondo" id="btnVolver" aria-label="Volver a Nuestro Rincón">‹</button>
-  <div class="titulo" id="titulo"><b>Casino del Rincón</b><small id="txtQuien">fichas de juego</small></div>
-  <div class="fichas" id="fichas">🪙 0</div>
+  <button class="redondo" id="btnVolver" aria-label="Volver a Nuestro Rincón"><svg class="sim" viewBox="0 0 64 64" aria-hidden="true"><use href="#s-volver"/></svg></button>
+  <div class="titulo" id="titulo"><b>Casino del Rincón</b><small id="txtQuien"></small></div>
+  <button class="redondo" id="btnInfo" aria-label="Reglas y probabilidades" hidden><svg class="sim" viewBox="0 0 64 64" aria-hidden="true"><use href="#s-info"/></svg></button>
+  <div class="fichas" id="fichas" aria-label="Tus fichas"><svg class="sim" viewBox="0 0 64 64" aria-hidden="true"><use href="#s-moneda"/></svg><span id="nFichas">0</span></div>
 </header>
 <main id="mesa"></main>
-<nav class="tabs" id="tabs"></nav>
+<nav class="tabs" id="tabs" aria-label="Partes del casino"></nav>
 <div class="velo" id="velo" hidden><div class="tarjeta" id="tarjeta"></div></div>
-<div class="avisos" id="avisos"></div>
-<script src="reglas.js"></script>
-<script src="nucleo.js"></script>
-<script src="juegos.js"></script>
-<script src="mas.js"></script>
-<script src="premios.js"></script>
-<script src="secreto.js"></script>
+<div class="avisos" id="avisos" aria-live="polite"></div>
+<script src="../comun/nube.js?v=40"></script>
+<script src="reglas.js?v=40"></script>
+<script src="arte.js?v=40"></script>
+<script src="nucleo.js?v=40"></script>
+<script src="juegos.js?v=40"></script>
+<script src="mas.js?v=40"></script>
+<script src="premios.js?v=40"></script>
+<script src="secreto.js?v=40"></script>
 </body>
 </html>

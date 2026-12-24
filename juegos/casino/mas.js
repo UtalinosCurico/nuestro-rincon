@@ -1,316 +1,304 @@
 /* ============================================================
    MÁS JUEGOS — los más jugados en las plataformas de casino:
    lluvia de frutas (cascada), limbo, mayor o menor, torres, keno,
-   baccarat y video póker. Reglas y pagos en reglas.js; los que
-   tienen `jugarRapido` admiten la apuesta automática.
+   baccarat y video póker. Reglas y pagos en reglas.js.
    ============================================================ */
-const espera = t => new Promise(r => setTimeout(r, t));
 
-/* ---------- LLUVIA DE FRUTAS (cascada 6×5) ---------- */
-let casc = null, gridMuestra = null;
+/* ---------- LLUVIA DE FRUTAS (cascada 6×5) ----------
+   Cada casilla es un elemento propio: al pagar, las que ganan revientan, las demás
+   caen y entran nuevas por arriba. La jugada completa ya está sorteada al empezar. */
+let casc = null, cCeldas = [];
+const celdaFruta = x => { const d = document.createElement('span'); d.className = 'cc' + (x.e === CASCADA.scatter.e ? ' paleta' : '') + (x.m ? ' orbe' : ''); d.dataset.e = x.e; d.innerHTML = `<i>${sim(x.e)}${x.m ? `<b>×${x.m}</b>` : ''}</i>`; return d; };
+function moverFruta(el, k, r, seg, demora) { el.style.left = k * 100 / CASCADA.cols + '%'; el.style.transitionDuration = seg + 'ms'; el.style.transitionDelay = demora + 'ms'; el.style.transform = `translateY(${r * 100}%)`; }
+/* toda la grilla nueva: las viejas salen por abajo y las nuevas llegan por arriba */
+function llueve(grid, quieta) {
+  const caja = $('#cascada'); if (!caja) return;
+  const viejas = [...caja.children]; cCeldas = grid.map((col, k) => col.map((x, r) => { const el = celdaFruta(x); moverFruta(el, k, quieta ? r : r - CASCADA.filas - 1, 0, 0); caja.appendChild(el); return el; }));
+  if (quieta) return; void caja.offsetWidth;
+  viejas.forEach(v => { v.style.transitionDuration = ms(260) + 'ms'; v.style.transitionDelay = '0ms'; v.style.transform = 'translateY(620%)'; }); setTimeout(() => viejas.forEach(v => v.remove()), ms(280));
+  cCeldas.forEach((col, k) => col.forEach((el, r) => moverFruta(el, k, r, ms(330), ms(50 * k + 22 * (CASCADA.filas - 1 - r)))));
+}
+/* después de pagar: se van las que ganaron, bajan las que quedan y entran las que faltan */
+function caen(ganan, siguiente) {
+  const caja = $('#cascada'); if (!caja) return; const fuera = new Set(ganan.map(g => g.e));
+  cCeldas = cCeldas.map((col, k) => {
+    const quedan = col.filter(el => { if (!fuera.has(el.dataset.e)) return true; el.remove(); return false; }), faltan = CASCADA.filas - quedan.length;
+    const nuevas = Array.from({ length: faltan }, (_, r) => { const el = celdaFruta(siguiente[k][r]); moverFruta(el, k, r - faltan, 0, 0); caja.appendChild(el); return el; });
+    return nuevas.concat(quedan);
+  });
+  void caja.offsetWidth; cCeldas.forEach((col, k) => col.forEach((el, r) => moverFruta(el, k, r, ms(300), ms(16 * k))));
+}
+function textoCascada(t) { const e = $('#cTexto'); if (e) e.innerHTML = t; }
+function bandaGratis(c) { const e = $('#cGratis'); if (!e) return; e.classList.toggle('ve', !!c); if (c) e.innerHTML = `${sim('paleta')}<b>Gratis ${c.va} de ${c.total}</b><span>Llevas ${fmt(c.lleva)}</span>`; $('#escena').classList.toggle('en-gratis', !!c); }
 JUEGOS.push({
-  id: 'cascada', e: '🍉', n: 'Lluvia de frutas', d: 'Cascadas, tiradas gratis y multiplicadores', col: '#6b2a5a', rtp: s => NORMAL * s,
+  id: 'cascada', e: '🍉', n: 'Lluvia de frutas', col: '#5b2a78', rtp: s => NORMAL * s,
   ocupado: () => !!(casc && casc.animando),
-  alSalir() { if (casc && casc.animando) { casc.animando = false; pagar(casc.apuesta * casc.j.x, casc.apuesta, juegoDe('cascada')); } },
-  vista() {
-    const s = factor(), c = casc;
-    if (!gridMuestra) gridMuestra = tiradaCascada(azar, 1, false).pasos[0].grid;
-    const grid = c && c.grid ? c.grid : gridMuestra, gana = c && c.resaltar ? c.resaltar : [];
-    let celdas = '';
-    for (let r = 0; r < CASCADA.filas; r++) for (let k = 0; k < CASCADA.cols; k++) {
-      const x = grid[k][r];
-      celdas += `<span class="cc ${!x.m && gana.includes(x.e) ? 'gana' : ''} ${x.e === CASCADA.scatter.e ? 'scatter' : ''} ${x.m ? 'multi' : ''}">${x.e}${x.m ? `<b>×${x.m}</b>` : ''}</span>`;
-    }
-    return `<h2>🍉 Lluvia de frutas</h2><p class="sub">Paga con 8 o más frutas iguales en cualquier parte. Las que pagan desaparecen y caen otras, así que puede volver a pagar en la misma tirada. Con 4 o más 🍭 vienen ${CASCADA.gratis} tiradas gratis, y en ellas los 🌈 multiplican lo ganado.</p>
-      ${c && c.enGratis ? `<div class="banner verde"><span class="emo">🍭</span><span><b>Tirada gratis ${c.gratisVa} de ${c.gratisTotal}</b><small>Llevas ${fmt(c.acumulado)} 🪙</small></span></div>` : ''}
-      <div class="cascada">${celdas}</div>
-      <div class="pozo">${c ? (c.x ? '+' + fmt(c.apuesta * c.x) + ' 🪙' : c.animando ? '…' : 'Sin premio') : ''}</div>
-      <details class="panel"><summary><b>Tabla de pagos</b> · devuelve ~${pctDev(NORMAL * s)}</summary>
-        ${tablaHTML(CASCADA.simbolos.map(sm => [sm.e, `${fmtX(pagoCascada(sm, 8, s))} · ${fmtX(pagoCascada(sm, 10, s))} · ${fmtX(pagoCascada(sm, 12, s))}`]))}
-        <p class="sub" style="margin:8px 0 0">Con 8-9, 10-11 y 12 o más iguales. 🍭: 4 pagan ${fmtX(pagoScatter(4, s))}, 5 pagan ${fmtX(pagoScatter(5, s))} y 6 pagan ${fmtX(pagoScatter(6, s))}, más ${CASCADA.gratis} tiradas gratis (+${CASCADA.regratis} si salen 3 dentro). Medido en 800.000 jugadas simuladas: gana algo en ~${fmtP(CASCADA.stats.gana)} de las tiradas (muchas veces menos que lo apostado) y hay tiradas gratis ~1 de cada ${CASCADA.stats.gratisCada}.</p></details>
-      <div class="panel">${selectorHTML()}<button class="grande" id="tirarCasc">Tirar</button></div>`;
+  alSalir() { const c = casc; if (c && c.animando) { c.animando = false; pagar(c.m * c.j.x, c.costo, this); } },
+  info() {
+    const s = factor(), st = CASCADA.stats;
+    return `<p>Paga con 8 o más frutas iguales, estén donde estén. Las que pagan desaparecen y caen otras: puede volver a pagar en la misma tirada.</p>
+      <table class="tabla"><tr><th></th><th>8–9</th><th>10–11</th><th>12+</th></tr>${CASCADA.simbolos.map(m => `<tr><td>${sim(m.e)}</td><td>${fmtX(pagoCascada(m, 8, s))}</td><td>${fmtX(pagoCascada(m, 10, s))}</td><td>${fmtX(pagoCascada(m, 12, s))}</td></tr>`).join('')}</table>
+      <p>${sim('paleta')} Con 4 vienen ${CASCADA.gratis} tiradas gratis (y pagan ${fmtX(pagoScatter(4, s))}; 5, ${fmtX(pagoScatter(5, s))}; 6, ${fmtX(pagoScatter(6, s))}). Tres más dentro dan ${CASCADA.regratis} extra.</p>
+      <p>${sim('orbe')} Solo en las gratis: multiplican todo lo ganado en esa tirada. Si caen varios, se suman.</p>
+      <p>Medido en 800.000 jugadas: gana algo en ${fmtP(st.gana)} de las tiradas, muchas veces menos que lo apostado, y las gratis salen 1 de cada ${st.gratisCada}. Comprarlas cuesta ${CASCADA.precioBono} apuestas y devuelven ${(st.bono * s).toLocaleString('es-CL', { maximumFractionDigits: 1 })} en promedio.</p>`;
   },
-  conectar() { $('#tirarCasc').onclick = () => this.jugarRapido(revisarMonto()); },
-  async jugarRapido(m) {
-    if (!m || (casc && casc.animando) || !apostar(m)) return null;
-    const s = factor(), j = jugadaCascada(azar, s), yo = juegoDe('cascada');
-    const c = casc = { j, apuesta: m, animando: true, x: 0, acumulado: 0, grid: null, resaltar: [], enGratis: false, gratisVa: 0, gratisTotal: j.gratis };
-    const ver = () => { if (vista === 'juego:cascada') pintar(); };
-    for (let ti = 0; ti < j.tiradas.length && c.animando; ti++) {
-      const t = j.tiradas[ti];
-      if (ti === 1) { c.enGratis = true; Sonido.play('premio'); confeti(90); aviso(`🍭 ¡${j.gratis} tiradas gratis!`, 'gana'); await espera(ms(900)); }
-      if (ti >= 1) c.gratisVa = ti;
-      for (const paso of t.pasos) {
-        if (!c.animando) break;
-        c.grid = paso.grid; c.resaltar = paso.ganan.map(g => g.e); ver();
-        if (paso.ganan.length) { Sonido.play('gana'); await espera(ms(650)); } else await espera(ms(ti ? 300 : 220));
+  escena: () => '<div class="banda-gratis" id="cGratis"></div><div class="marco-frutas"><div class="cascada" id="cascada"></div></div><div class="texto-frutas" id="cTexto">Ocho iguales pagan, estén donde estén</div>',
+  montar() { let g; do g = tiradaCascada(azar, 1, false).pasos[0]; while (g.ganan.length); llueve(g.grid, true); },
+  opciones: () => `<button class="paso ancho" id="cComprar">${sim('paleta')} Comprar ${CASCADA.gratis} tiradas gratis<small>${fmtX(CASCADA.precioBono)} la apuesta</small></button>`,
+  boton: () => 'Tirar',
+  conectar() {
+    const b = $('#cComprar'); if (b) b.onclick = () => {
+      if (this.ocupado() || auto) return; const m = Math.floor(+$('#monto').value) || 0, costo = m * CASCADA.precioBono; if (m < 1) return aviso('Elige cuánto apostar');
+      if (costo > C.fichas) return aviso(`Cuestan ${fmt(costo)}: baja la apuesta`);
+      tarjeta(`<div class="dibujo">${sim('paleta')}</div><h3>${CASCADA.gratis} tiradas gratis</h3><p>Con apuestas de ${fmt(m)}, cuestan <b>${fmt(costo)} fichas</b>. En promedio devuelven ${fmt(m * CASCADA.stats.bono * factor())}, pero casi siempre es bastante menos… o muchísimo más.</p><button class="grande" id="siComprar">Comprar</button><button class="grande claro" onclick="cerrar()">Mejor no</button>`);
+      $('#siComprar').onclick = () => { cerrar(); this.jugarRapido(m, true); };
+    };
+  },
+  jugar() { return this.jugarRapido(revisarMonto()); },
+  async jugarRapido(m, bono) {
+    const costo = bono ? m * CASCADA.precioBono : m;
+    if (!m || (casc && casc.animando) || !apostar(costo)) return null;
+    const s = factor(), j = bono ? bonoCascada(azar, s) : jugadaCascada(azar, s), c = casc = { j, m, costo, animando: true };
+    let gratis = null, total = 0; trabarBoton(true); const b = $('#cComprar'); if (b) b.disabled = true;
+    const entrar = async () => { gratis = { va: 0, total: CASCADA.gratis, lleva: 0 }; bandaGratis(gratis); Sonido.play('premio'); golpe(CASCADA.gratis + ' gratis', 'Los orbes multiplican'); await espera(ms(1300)); };
+    if (bono) await entrar();
+    for (let i = 0; i < j.tiradas.length && c.animando; i++) {
+      const t = j.tiradas[i]; let suma = 0;
+      if (gratis) { gratis.va++; bandaGratis(gratis); }
+      textoCascada('&nbsp;');
+      for (let p = 0; p < t.pasos.length && c.animando; p++) {
+        const paso = t.pasos[p];
+        if (p === 0) { llueve(paso.grid); Sonido.play('reparte'); } else { caen(t.pasos[p - 1].ganan, paso.grid); Sonido.play('clavo'); }
+        await espera(ms(p === 0 ? 690 : 400));
+        if (paso.ganan.length) {
+          suma += paso.x; const ids = paso.ganan.map(g => g.e);
+          cCeldas.flat().forEach(el => { if (ids.includes(el.dataset.e)) el.classList.add('gana'); });
+          textoCascada(`${paso.ganan.map(g => `${sim(g.e)}<small>${g.n}</small>`).join('')}<b>+${fmt(m * suma)}</b>`); Sonido.play(p ? 'buena' : 'gana'); vibrar(8);
+          await espera(ms(560));
+        }
       }
-      if (t.mult > 1 && t.base > 0) { aviso(`🌈 Multiplicador ×${t.mult}`, 'gana'); await espera(ms(500)); }
-      c.acumulado += Math.floor(m * t.x); c.x += t.x; ver();
+      if (t.scatters >= (gratis ? 3 : 4)) { cCeldas.flat().forEach(el => { if (el.classList.contains('paleta')) el.classList.add('late'); }); Sonido.play('gema'); await espera(ms(700)); }
+      if (t.mult > 1) { cCeldas.flat().forEach(el => { if (el.classList.contains('orbe')) el.classList.add('late'); }); textoCascada(`<b>${fmt(m * suma)} ×${t.mult} = +${fmt(m * suma * t.mult)}</b>`); Sonido.play('buena'); await espera(ms(950)); }
+      total += t.x;
+      if (gratis) { gratis.lleva = m * total; if (t.gratis) { gratis.total += t.gratis; golpe('+' + t.gratis, 'tiradas más'); } bandaGratis(gratis); await espera(ms(260)); }
+      else if (t.gratis && c.animando) await entrar();
+      else if (!suma) textoCascada('Sin premio');
     }
     if (!c.animando) return null;                         // ya se pagó al cerrar la página
-    c.animando = false; c.resaltar = [];
-    pagar(m * j.x, m, yo); ver();
-    return { apuesta: m, pago: m * j.x };
+    c.animando = false; if (gratis) setTimeout(() => bandaGratis(null), ms(1500)); if (j.x) textoCascada(`<b>+${fmt(m * j.x)}</b>`);
+    pagar(m * j.x, costo, this); pintarMandos();
+    return { apuesta: costo, pago: m * j.x };
   },
 });
 
 /* ---------- LIMBO ---------- */
-let lObjetivo = 2, lHist = [], lJugando = false;
-const txtLimbo = () => `${fmtP(pLimbo(lObjetivo, factor()))} de ganar · paga ${fmtX(lObjetivo)}`;
+let lObjetivo = 2, lHist = [], lVa = null;
+const enBarra = x => Math.min(100, Math.log(Math.max(1, x)) / Math.log(1000) * 100).toFixed(1) + '%';
+function pintarLimbo() { const t = $('#lTxt'); if (!t) return; t.innerHTML = `<div><small>Probabilidad</small><b>${fmtP(pLimbo(lObjetivo, factor()))}</b></div><div><small>Paga</small><b>${fmtX(lObjetivo)}</b></div>`; $('#lMeta').style.left = enBarra(lObjetivo); $('#lMeta').firstChild.textContent = fmtX(lObjetivo); }
 JUEGOS.push({
-  id: 'limbo', e: '📈', n: 'Limbo', d: 'Elige un objetivo: ¿llega o no?', col: '#2a3f6b', rtp: rtpLimbo, ocupado: () => lJugando,
-  vista() {
-    const u = lHist[0];
-    return `<h2>📈 Limbo</h2><p class="sub">Eliges un multiplicador objetivo y sale un número al instante. Si llega a tu objetivo, ganas tu apuesta por el objetivo; si no, la pierdes. Mientras más alto, menos probable.</p>
-      <div class="dado-num ${u ? (u.gano ? 'bien' : 'mal') : ''}" id="limboNum">${u ? fmtX(u.x) : '×1'}</div>
-      ${historialHTML(lHist.map(h => ({ txt: fmtX(h.x), bien: h.gano })))}
-      <div class="panel"><div class="fila"><span>Objetivo</span><input id="objetivo" type="number" inputmode="decimal" step="0.01" min="1.01" value="${lObjetivo}" style="width:120px"></div>
-        <div class="chips">${[1.5, 2, 3, 10, 100].map(x => `<button class="chip ${x === lObjetivo ? 'sel' : ''}" data-obj="${x}">${fmtX(x)}</button>`).join('')}</div>
-        <div class="pozo" id="txtLimbo">${txtLimbo()}</div></div>
-      <div class="panel">${selectorHTML()}<button class="grande" id="jugarLimbo">Jugar</button></div>`;
-  },
+  id: 'limbo', e: '📈', n: 'Limbo', col: '#8a4420', rtp: rtpLimbo, ocupado: () => !!lVa,
+  alSalir() { const l = lVa; if (l) { lVa = null; pagar(l.pago, l.m, this); } },
+  info: () => { const s = factor(); return `<p>Eliges hasta dónde tiene que llegar y sale un número al instante. Si llega, ganas tu apuesta por ese objetivo. Mientras más alto, menos probable.</p>${tablaHTML([1.5, 2, 3, 5, 10, 50, 100, 1000].map(x => [fmtX(x), fmtP(pLimbo(x, s))]))}`; },
+  escena: () => `${historialHTML(lHist)}<div class="mult" id="lNum">×1</div><div class="regla log" id="lBarra"><i id="lLlena"></i><div class="tope" id="lMeta"><span></span></div><div class="cifras"><i>×1</i><i>×10</i><i>×100</i><i>×1.000</i></div></div><div class="trio duo" id="lTxt"></div>`,
+  montar: pintarLimbo,
+  opciones: () => `<div class="fila2"><label class="campo"><small>Objetivo</small><input id="objetivo" type="number" inputmode="decimal" step="0.01" min="1.01" value="${lObjetivo}"></label>${segmentos('obj', [[1.5, '×1,5'], [2, '×2'], [5, '×5'], [10, '×10'], [100, '×100']], lObjetivo)}</div>`,
+  boton: () => 'Jugar',
   conectar() {
-    const inp = $('#objetivo');
-    inp.oninput = () => { const v = +inp.value; if (v >= 1.01) { lObjetivo = Math.min(1e6, Math.round(v * 100) / 100); $('#txtLimbo').textContent = txtLimbo(); } };
-    inp.onchange = () => pintar();
-    document.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => { lObjetivo = +b.dataset.obj; Sonido.play('tap'); pintar(); });
-    $('#jugarLimbo').onclick = () => this.jugarRapido(revisarMonto());
+    alElegir('obj', v => { if (lVa) return; lObjetivo = +v; pintarLimbo(); pintarMandos(); });
+    const i = $('#objetivo'); if (i) { i.oninput = () => { const v = +i.value; if (v >= 1.01) { lObjetivo = Math.min(1e6, Math.round(v * 100) / 100); pintarLimbo(); } }; i.onblur = () => { i.value = lObjetivo; }; i.onfocus = () => i.select(); }
   },
+  jugar() { return this.jugarRapido(revisarMonto()); },
   async jugarRapido(m) {
-    if (!m || lJugando || !apostar(m)) return null;
-    lJugando = true;
-    const s = factor(), T = lObjetivo, x = resultadoLimbo(azar(), s), gano = x >= T, el = $('#limboNum');
-    if (el) {
-      el.className = 'dado-num';
-      for (let i = 1; i <= 10; i++) { el.textContent = fmtX(1 + (x - 1) * (i / 10) * (i / 10)); await espera(ms(38)); }
-      el.textContent = fmtX(x); el.classList.add(gano ? 'bien' : 'mal');
-    }
-    lHist.unshift({ x, gano }); lHist = lHist.slice(0, 14);
-    lJugando = false;
-    const pago = gano ? m * T : 0;
-    pagar(pago, m, juegoDe('limbo'));
-    if (!auto) setTimeout(() => { if (!lJugando && vista === 'juego:limbo') pintar(); }, ms(500));
+    if (!m || lVa || !apostar(m)) return null;
+    const T = lObjetivo, x = resultadoLimbo(azar(), factor()), gano = x >= T, pago = gano ? m * T : 0, n = $('#lNum'), b = $('#lLlena');
+    lVa = { m, pago }; trabarBoton(true); Sonido.play('sube');
+    if (n) { n.className = 'mult'; b.style.transitionDuration = '0ms'; b.style.width = '0%'; b.className = ''; void b.offsetWidth; b.style.transitionDuration = ms(520) + 'ms'; b.style.width = enBarra(x); }
+    for (let i = 1; i <= 12; i++) { if (n) n.textContent = fmtX(Math.floor(Math.exp(Math.log(x) * i / 12) * 100) / 100); await espera(ms(42)); }
+    if (n) { n.textContent = fmtX(x); n.className = 'mult ' + (gano ? 'bien' : 'boom'); b.className = gano ? 'bien' : 'mal'; }
+    lHist.unshift({ txt: fmtX(x), bien: gano }); lHist = lHist.slice(0, 16); if (enJuego('limbo')) pintarHistorial(lHist);
+    if (lVa) { lVa = null; pagar(pago, m, this); } trabarBoton(false);
     return { apuesta: m, pago };
   },
 });
 
 /* ---------- MAYOR O MENOR ---------- */
-let hilo = null;
+let hilo = null, hUltima = null;
 const cartaHilo = az => { const v = Math.floor(az() * 13); return { v, r: VALORES_HILO[v], p: PALOS[Math.floor(az() * 4)] }; };
-function cobrarHilo() {
-  const h = hilo; if (!h || h.fin || h.justo <= 1) return;
-  h.fin = true; h.gano = true;
-  pagar(h.apuesta * pagoHilo(h.justo, h.s), h.apuesta, juegoDe('hilo'));
-  if (vista === 'juego:hilo') pintar();
+function cobrarHilo() { const h = hilo; if (!h || h.fin || h.justo <= 1) return; h.fin = true; pagar(h.apuesta * pagoHilo(h.justo, h.s), h.apuesta, juegoDe('hilo')); if (enJuego('hilo')) { pintarHilo(); pintarMandos(); } }
+function pintarHilo() {
+  const h = hilo, m = $('#hMult'); if (!m) return;
+  m.innerHTML = h && !h.fin ? `<b>${fmtX(pagoHilo(h.justo, h.s))}</b><small>${fmt(h.apuesta * pagoHilo(h.justo, h.s))} fichas</small>` : h ? `<small>${h.perdio ? 'No era: perdiste la apuesta' : 'Cobrado'}</small>` : '<small>Saca la primera carta</small>';
+  $('#hCadena').innerHTML = h ? h.cadena.slice(-9).map(x => `<span class="${x.ok ? '' : 'mal'}"><b class="${x.p === '♥' || x.p === '♦' ? 'roja' : ''}">${x.r}</b>${x.dir === 'salta' ? '·' : x.dir === 'sube' ? '▲' : '▼'}</span>`).join('') : '';
 }
+function sacarHilo(c) { const e = $('#hCarta'); if (!e) return; e.innerHTML = cartaHTML(c, true, 'llega'); Sonido.play('carta'); const n = e.firstElementChild; setTimeout(() => n.classList.remove('tapada'), ms(90) + 30); }
 JUEGOS.push({
-  id: 'hilo', e: '↕️', n: 'Mayor o menor', d: 'Adivina la próxima carta y encadena', col: '#4a2a6b', rtp: rtpHilo,
-  ocupado: () => !!(hilo && !hilo.fin),
-  alSalir() { if (hilo && !hilo.fin && hilo.justo > 1) cobrarHilo(); },
-  vista() {
-    const h = hilo, activa = h && !h.fin, carta = h ? h.carta : null;
-    let acciones = '';
-    if (activa) {
-      const op = (dir, p, txt) => `<button class="op" data-dir="${dir}" ${p >= 1 ? 'disabled' : ''}><b>${txt}</b><small>${fmtP(p)} · ${p >= 1 ? 'segura: no sube' : 'pasa a ' + fmtX(pagoHilo(h.justo / p, h.s))}</small></button>`;
-      acciones = `<div class="panel"><div class="opciones">${op('sube', pMayorIgual(carta.v), '⬆️ Mayor o igual')}${op('baja', pMenorIgual(carta.v), '⬇️ Menor o igual')}</div>
-        <div class="botones3" style="margin-top:8px"><button class="grande claro" id="saltar">Saltar carta</button><button class="grande verde" id="cobrarHilo" ${h.justo > 1 ? '' : 'disabled'}>${h.justo > 1 ? 'Cobrar ' + fmt(h.apuesta * pagoHilo(h.justo, h.s)) : 'Cobrar'}</button></div></div>`;
-    }
-    return `<h2>↕️ Mayor o menor</h2><p class="sub">Sale una carta y adivinas si la próxima será mayor o menor (si sale igual, ganas igual). Cada acierto sube el premio; cobras cuando quieras o te saltas una carta que no te guste.</p>
-      <div class="hilo-mesa"><div class="hilo-carta">${carta ? cartaHTML(carta) : '<div class="carta tapada"></div>'}</div>
-        <div class="hilo-info">${activa ? `<b>${fmtX(pagoHilo(h.justo, h.s))}</b><small>${fmt(h.apuesta * pagoHilo(h.justo, h.s))} 🪙</small>` : h ? `<b>${h.gano ? '✅' : '❌'}</b>` : ''}</div></div>
-      <div class="hilo-cadena">${h ? h.cadena.slice(-12).map(x => `<span class="${x.ok ? '' : 'mal'}">${x.r}${x.dir === 'sube' ? '⬆️' : x.dir === 'baja' ? '⬇️' : '⏭️'}</span>`).join('') : ''}</div>
-      ${activa ? acciones : `<div class="panel">${selectorHTML()}<button class="grande" id="empezarHilo">Sacar la primera carta</button></div>`}`;
+  id: 'hilo', e: '↕️', n: 'Mayor o menor', col: '#3d3a94', rtp: rtpHilo, ocupado: () => !!(hilo && !hilo.fin),
+  /* cambiar la carta es gratis: hasta el primer acierto no hay nada jugado */
+  soltar() { const h = hilo; if (!h || h.fin || h.justo > 1) return false; h.fin = true; devolver(h.apuesta); return true; },
+  alSalir() { if (!this.soltar()) cobrarHilo(); },
+  info: () => `<p>Sale una carta y adivinas si la próxima será mayor o menor. Si sale igual, ganas igual. Cada acierto sube el premio; cobras cuando quieras, y si una carta no te gusta, la cambias gratis.</p>${tablaHTML([['Después de un 2, menor o igual', 0], ['Después de un 5, menor o igual', 3], ['Después de un 8, menor o igual', 6], ['Después de una J, menor o igual', 9]].map(([t, v]) => [t, fmtX(pagoHilo(1 / pMenorIgual(v), factor())), fmtP(pMenorIgual(v))]))}<p>El orden es 2, 3 … 10, J, Q, K, A.</p>`,
+  escena: () => `<div class="hilo-cadena" id="hCadena"></div><div class="hilo-mesa"><div class="mazo"><div class="carta tapada"><div class="hoja"><div class="frente"></div><div class="dorso"></div></div></div></div><div class="mano" id="hCarta">${hUltima ? cartaHTML(hUltima) : ''}</div></div><div class="hilo-mult" id="hMult"></div>`,
+  montar: pintarHilo,
+  ronda() {
+    const h = hilo; if (!h || h.fin) return ''; const v = h.carta.v;
+    const op = (dir, p, txt, f) => `<button class="jugar claro op-h" data-dir="${dir}" ${p >= 1 || h.espera ? 'disabled' : ''}><i>${f}</i>${txt}<small>${p >= 1 ? 'segura: no suma' : `${fmtP(p)} · ${fmtX(pagoHilo(h.justo / p, h.s))}`}</small></button>`;
+    return `<div class="accion dos">${op('sube', pMayorIgual(v), 'Mayor o igual', '▲')}${op('baja', pMenorIgual(v), 'Menor o igual', '▼')}</div><div class="accion dos"><button class="jugar claro bajo" id="saltar" ${h.espera ? 'disabled' : ''}>Cambiar carta</button><button class="jugar verde bajo" id="cobrarHilo" ${h.justo > 1 && !h.espera ? '' : 'disabled'}>Cobrar${h.justo > 1 ? ' ' + fmt(h.apuesta * pagoHilo(h.justo, h.s)) : ''}</button></div>`;
   },
+  boton: () => 'Sacar carta',
   conectar() {
-    const e = $('#empezarHilo');
-    if (e) e.onclick = () => { const m = revisarMonto(); if (!m || !apostar(m)) return; hilo = { apuesta: m, s: factor(), carta: cartaHilo(azar), justo: 1, cadena: [], fin: false }; Sonido.play('carta'); pintar(); };
-    document.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => {
-      const h = hilo; if (!h || h.fin) return;
-      const dir = b.dataset.dir, v = h.carta.v, p = dir === 'sube' ? pMayorIgual(v) : pMenorIgual(v), n = cartaHilo(azar), ok = dir === 'sube' ? n.v >= v : n.v <= v;
-      h.cadena.push({ r: h.carta.r, dir, ok }); h.carta = n; Sonido.play('carta');
-      if (!ok) { h.fin = true; h.gano = false; vibrar(40); pagar(0, h.apuesta, juegoDe('hilo')); return pintar(); }
-      h.justo /= p; Sonido.play('gema');
-      if (h.apuesta * pagoHilo(h.justo, h.s) - h.apuesta >= CFG.tope) return cobrarHilo();
-      pintar();
-    });
-    const sl = $('#saltar'); if (sl) sl.onclick = () => { const h = hilo; h.cadena.push({ r: h.carta.r, dir: 'salta', ok: true }); h.carta = cartaHilo(azar); Sonido.play('carta'); pintar(); };
+    document.querySelectorAll('[data-dir]').forEach(b => { if (!hilo || hilo.fin) return; b.onclick = () => this.adivina(b.dataset.dir); });
+    const s = $('#saltar'); if (s) s.onclick = () => { const h = hilo; h.cadena.push(Object.assign({ dir: 'salta', ok: true }, h.carta)); hUltima = h.carta = cartaHilo(azar); sacarHilo(h.carta); pintarHilo(); pintarMandos(); };
     const c = $('#cobrarHilo'); if (c) c.onclick = cobrarHilo;
+  },
+  jugar() { const m = revisarMonto(); if (!m || !apostar(m)) return; hilo = { apuesta: m, s: factor(), carta: cartaHilo(azar), justo: 1, cadena: [], fin: false }; hUltima = hilo.carta; sacarHilo(hilo.carta); pintarHilo(); pintarMandos(); },
+  adivina(dir) {
+    const h = hilo; if (!h || h.fin || h.espera) return;
+    const v = h.carta.v, p = dir === 'sube' ? pMayorIgual(v) : pMenorIgual(v), n = cartaHilo(azar), ok = dir === 'sube' ? n.v >= v : n.v <= v;
+    h.cadena.push(Object.assign({ dir, ok }, h.carta)); hUltima = h.carta = n; sacarHilo(n);
+    /* el resultado vale desde ya; en pantalla se ve cuando la carta termina de darse vuelta */
+    if (!ok) { h.fin = h.perdio = true; } else h.justo /= p;
+    h.espera = true; pintarMandos();
+    setTimeout(() => {
+      h.espera = false;
+      if (!ok) { vibrar(40); pagar(0, h.apuesta, this); } else { Sonido.play('gema'); vibrar(10); if (h.apuesta * pagoHilo(h.justo, h.s) - h.apuesta >= CFG.tope) return cobrarHilo(); }
+      if (enJuego('hilo')) { pintarHilo(); pintarMandos(); }
+    }, ms(420) + 60);
   },
 });
 
 /* ---------- TORRES ---------- */
 let torreModo = 'normal', torre = null;
-function cobrarTorre() {
-  const t = torre; if (!t || t.fin || !t.piso) return;
-  t.fin = true;
-  pagar(t.apuesta * multTorre(t.piso, t.modo, t.s), t.apuesta, juegoDe('torres'));
-  if (vista === 'juego:torres') pintar();
+function cobrarTorre() { const t = torre; if (!t || t.fin || !t.piso) return; t.fin = true; pagar(t.apuesta * multTorre(t.piso, t.modo, t.s), t.apuesta, juegoDe('torres')); if (enJuego('torres')) { pintarTorre(); pintarMandos(); } }
+function pintarTorre() {
+  const caja = $('#torre'); if (!caja) return; const t = torre, activa = t && !t.fin, modo = t ? t.modo : torreModo, M = MODOS_TORRE[modo], s = t ? t.s : factor(); let h = '';
+  for (let k = PISOS_TORRE - 1; k >= 0; k--) {
+    const actual = activa && t.piso === k;
+    h += `<div class="piso ${actual ? 'actual' : ''} ${t && k < t.piso ? 'pasado' : ''}"><span>${fmtX(multTorre(k + 1, modo, s))}</span>${Array.from({ length: M.puertas }, (_, i) => {
+      const eleg = t && t.elegidas[k] === i, mala = t && t.trampas[k].includes(i), ve = eleg || t && t.fin && mala && k <= t.piso;
+      return `<button class="puerta ${ve ? (mala ? 'mala' : 'buena') : ''} ${eleg ? 'eleg' : ''}" ${actual ? `data-puerta="${i}"` : 'disabled'} aria-label="Piso ${k + 1}, puerta ${i + 1}">${ve ? sim(mala ? 'puas' : 'gema') : ''}</button>`;
+    }).join('')}</div>`;
+  }
+  caja.innerHTML = h; caja.className = 'torre p' + M.puertas;
+  document.querySelectorAll('[data-puerta]').forEach(b => b.onclick = () => juegoDe('torres').entrar(+b.dataset.puerta));
 }
 JUEGOS.push({
-  id: 'torres', e: '🗼', n: 'Torres', d: 'Sube piso por piso sin caer', col: '#5a4a2a', rtp: rtpTorres,
-  ocupado: () => !!(torre && !torre.fin),
-  alSalir() { if (torre && !torre.fin && torre.piso) cobrarTorre(); },
-  vista() {
-    const s = factor(), t = torre, activa = t && !t.fin, modo = activa ? t.modo : torreModo, M = MODOS_TORRE[modo];
-    let pisos = '';
-    for (let k = PISOS_TORRE - 1; k >= 0; k--) {
-      const actual = activa && t.piso === k;
-      const puertas = Array.from({ length: M.puertas }, (_, i) => {
-        let cls = 'puerta', txt = '';
-        if (t && t.modo === modo && t.elegidas[k] === i) { const mala = t.trampas[k].includes(i); cls += mala ? ' trampa' : ' segura'; txt = mala ? '💀' : '💎'; }
-        else if (t && t.fin && t.modo === modo && t.trampas[k].includes(i)) { cls += ' trampa vista'; txt = '💀'; }
-        return `<button class="${cls}" ${actual ? `data-puerta="${i}"` : 'disabled'}>${txt}</button>`;
-      }).join('');
-      pisos += `<div class="piso ${actual ? 'actual' : ''} ${activa && k < t.piso ? 'pasado' : ''}"><span class="p-mult">${fmtX(multTorre(k + 1, modo, activa ? t.s : s))}</span><div class="puertas" style="grid-template-columns:repeat(${M.puertas},1fr)">${puertas}</div></div>`;
-    }
-    return `<h2>🗼 Torres</h2><p class="sub">Sube eligiendo una puerta en cada piso: ${M.seguras} de ${M.puertas} son seguras (${fmtP(pPiso(modo))} cada vez). Si eliges la trampa pierdes todo; puedes cobrar en cualquier piso.</p>
-      ${activa ? '' : `<div class="chips cuatro">${Object.keys(MODOS_TORRE).map(id => `<button class="chip ${id === torreModo ? 'sel' : ''}" data-modo="${id}">${MODOS_TORRE[id].n}</button>`).join('')}</div>`}
-      <div class="torre">${pisos}</div>
-      ${activa ? `<button class="grande verde" id="cobrarTorre" ${t.piso ? '' : 'disabled'}>${t.piso ? 'Cobrar ' + fmt(t.apuesta * multTorre(t.piso, modo, t.s)) + ' 🪙' : 'Elige una puerta del primer piso'}</button>`
-        : `<div class="panel">${selectorHTML()}<button class="grande" id="empezarTorre">Empezar · ${M.n}</button></div>`}`;
+  id: 'torres', e: '🗼', n: 'Torres', col: '#322d6e', rtp: rtpTorres, ocupado: () => !!(torre && !torre.fin),
+  soltar() { const t = torre; if (!t || t.fin || t.piso) return false; t.fin = true; devolver(t.apuesta); return true; },
+  alSalir() { if (!this.soltar()) cobrarTorre(); },
+  info: () => `<p>Subes eligiendo una puerta en cada piso. Si toca la trampa, pierdes todo; puedes cobrar en cualquier piso.</p>${tablaHTML(Object.keys(MODOS_TORRE).map(id => { const M = MODOS_TORRE[id]; return [`${M.n}: ${M.seguras} de ${M.puertas} seguras`, fmtX(multTorre(PISOS_TORRE, id, factor())), fmtP(Math.pow(pPiso(id), PISOS_TORRE))]; }))}<p>La tabla muestra lo que paga llegar arriba y qué tan probable es.</p>`,
+  escena: () => '<div class="torre" id="torre"></div>',
+  montar: pintarTorre,
+  opciones: () => segmentos('modo', Object.keys(MODOS_TORRE).map(id => [id, MODOS_TORRE[id].n]), torreModo),
+  ronda() { const t = torre; if (!t || t.fin) return ''; return `<p class="aviso-ronda">${MODOS_TORRE[t.modo].seguras} de ${MODOS_TORRE[t.modo].puertas} puertas son seguras. El próximo piso paga <b>${fmtX(multTorre(t.piso + 1, t.modo, t.s))}</b></p><div class="accion"><button class="jugar verde" id="cobrarTorre" ${t.piso ? '' : 'disabled'}>${t.piso ? `Cobrar<small>${fmt(t.apuesta * multTorre(t.piso, t.modo, t.s))}</small>` : 'Elige una puerta'}</button></div>`; },
+  boton: () => 'Empezar',
+  conectar() { alElegir('modo', id => { torreModo = id; torre = null; pintarTorre(); pintarMandos(); }); const c = $('#cobrarTorre'); if (c) c.onclick = cobrarTorre; },
+  jugar() {
+    const m = revisarMonto(); if (!m || !apostar(m)) return; const M = MODOS_TORRE[torreModo];
+    const trampas = Array.from({ length: PISOS_TORRE }, () => { const idx = Array.from({ length: M.puertas }, (_, i) => i); for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; } return idx.slice(0, M.puertas - M.seguras); });
+    torre = { apuesta: m, s: factor(), modo: torreModo, piso: 0, trampas, elegidas: [], fin: false }; pintarTorre(); pintarMandos();
   },
-  conectar() {
-    document.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { torreModo = b.dataset.modo; torre = null; Sonido.play('tap'); pintar(); });
-    const e = $('#empezarTorre');
-    if (e) e.onclick = () => {
-      const m = revisarMonto(); if (!m || !apostar(m)) return;
-      const M = MODOS_TORRE[torreModo];
-      const trampas = Array.from({ length: PISOS_TORRE }, () => {
-        const idx = Array.from({ length: M.puertas }, (_, i) => i);
-        for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-        return idx.slice(0, M.puertas - M.seguras);
-      });
-      torre = { apuesta: m, s: factor(), modo: torreModo, piso: 0, trampas, elegidas: [], fin: false };
-      pintar();
-    };
-    document.querySelectorAll('[data-puerta]').forEach(b => b.onclick = () => {
-      const t = torre; if (!t || t.fin) return;
-      const i = +b.dataset.puerta, k = t.piso; t.elegidas[k] = i;
-      if (t.trampas[k].includes(i)) { t.fin = true; Sonido.play('boom'); vibrar([60, 40, 80]); pagar(0, t.apuesta, juegoDe('torres')); return pintar(); }
-      t.piso++; Sonido.play('gema'); vibrar(10);
-      if (t.piso >= PISOS_TORRE || t.apuesta * multTorre(t.piso, t.modo, t.s) - t.apuesta >= CFG.tope) return cobrarTorre();
-      pintar();
-    });
-    const c = $('#cobrarTorre'); if (c) c.onclick = cobrarTorre;
+  entrar(i) {
+    const t = torre; if (!t || t.fin) return; const k = t.piso; t.elegidas[k] = i;
+    if (t.trampas[k].includes(i)) { t.fin = true; Sonido.play('boom'); vibrar([60, 40, 80]); pagar(0, t.apuesta, this); pintarTorre(); $('#torre').classList.add('tiembla'); return pintarMandos(); }
+    t.piso++; Sonido.play('gema'); vibrar(10);
+    if (t.piso >= PISOS_TORRE || t.apuesta * multTorre(t.piso, t.modo, t.s) - t.apuesta >= CFG.tope) return cobrarTorre();
+    pintarTorre(); pintarMandos();
   },
 });
 
 /* ---------- KENO ---------- */
-let kenoSel = [], kenoUlt = null, kenoJugando = false;
+let kenoSel = [], kenoUlt = null, kenoVa = null;
+function pintarKeno() {
+  const u = kenoUlt; document.querySelectorAll('#keno [data-kn]').forEach(b => { const x = +b.dataset.kn, sel = kenoSel.includes(x), sale = u && u.sacados.includes(x); b.className = 'kn' + (sel ? ' sel' : '') + (sale ? (sel ? ' acierto' : ' sale') : ''); });
+  const t = $('#kPagos'); if (t) t.innerHTML = kenoSel.length ? tablaKeno(kenoSel.length, factor()).map(f => `<span class="${u && u.k === f.k ? 'va' : ''}"><small>${f.k} ${f.k === 1 ? 'acierto' : 'aciertos'}</small><b>${fmtX(f.x)}</b></span>`).join('') : '<small class="pide">Elige de 1 a 10 números</small>';
+}
 JUEGOS.push({
-  id: 'keno', e: '🔢', n: 'Keno', d: 'Elige números y mira cuántos salen', col: '#2a5a6b', rtp: s => rtpKeno(s, 5), ocupado: () => kenoJugando,
-  vista() {
-    const s = factor(), n = kenoSel.length, tabla = n ? tablaKeno(n, s) : [], u = kenoUlt;
-    const celdas = Array.from({ length: KENO_N }, (_, i) => {
-      const x = i + 1, sel = kenoSel.includes(x), sale = u && u.sacados.includes(x);
-      return `<button class="kn ${sel ? 'sel' : ''} ${sale ? (sel ? 'acierto' : 'sale') : ''}" data-kn="${x}">${x}</button>`;
-    }).join('');
-    const pg = tabla.reduce((a, f) => a + f.p, 0), dev = tabla.reduce((a, f) => a + f.p * f.x, 0);
-    return `<h2>🔢 Keno</h2><p class="sub">Elige de 1 a 10 números del 1 al 40 y salen 10 al azar: mientras más aciertes, más paga. Con pocos números ganas seguido; con muchos, puedes ganar enorme.</p>
-      <div class="keno">${celdas}</div>
-      <div class="fila" style="margin-top:8px"><span>${n} ${n === 1 ? 'número' : 'números'}${u ? ` · último: ${u.k} ${u.k === 1 ? 'acierto' : 'aciertos'}` : ''}</span><span><button class="chip" id="kAzar">Al azar</button> <button class="chip" id="kLimpiar">Limpiar</button></span></div>
-      ${n ? `<div class="panel">${tablaHTML(tabla.slice().reverse().map(f => [`${f.k} ${f.k === 1 ? 'acierto' : 'aciertos'}`, fmtX(f.x), fmtP(f.p)]))}<p class="sub" style="margin:8px 0 0">Gana algo en ${fmtP(pg)} de las jugadas · devuelve ${pctDev(dev)}</p></div>` : ''}
-      <div class="panel">${selectorHTML()}<button class="grande" id="jugarKeno" ${n ? '' : 'disabled'}>${n ? 'Jugar' : 'Elige al menos un número'}</button></div>`;
-  },
-  conectar() {
-    document.querySelectorAll('[data-kn]').forEach(b => b.onclick = () => {
-      if (kenoJugando || auto) return;
-      const x = +b.dataset.kn, i = kenoSel.indexOf(x);
-      if (i >= 0) kenoSel.splice(i, 1); else if (kenoSel.length < 10) kenoSel.push(x); else return aviso('Máximo 10 números');
-      kenoUlt = null; Sonido.play('tap'); pintar();
+  id: 'keno', e: '🔢', n: 'Keno', col: '#1d5a70', rtp: s => rtpKeno(s, Math.max(1, kenoSel.length || 5)), ocupado: () => !!kenoVa,
+  alSalir() { const k = kenoVa; if (k) { kenoVa = null; pagar(k.pago, k.m, this); } },
+  info: () => { const n = kenoSel.length || 5; return `<p>Eliges de 1 a 10 números y salen 10 de los 40. Mientras más aciertes, más paga. Con pocos números ganas seguido; con muchos, puedes ganar enorme.</p><p>Con ${n} ${n === 1 ? 'número' : 'números'}:</p>${tablaHTML(tablaKeno(n, factor()).reverse().map(f => [`${f.k} ${f.k === 1 ? 'acierto' : 'aciertos'}`, fmtX(f.x), fmtP(f.p)]))}`; },
+  escena: () => `<div class="keno" id="keno">${Array.from({ length: KENO_N }, (_, i) => `<button class="kn" data-kn="${i + 1}">${i + 1}</button>`).join('')}</div><div class="metas" id="kPagos"></div>`,
+  montar() {
+    pintarKeno(); document.querySelectorAll('[data-kn]').forEach(b => b.onclick = () => {
+      if (kenoVa || auto) return; const x = +b.dataset.kn, i = kenoSel.indexOf(x);
+      if (i >= 0) kenoSel.splice(i, 1); else if (kenoSel.length < 10) kenoSel.push(x); else return aviso('Son 10 números como máximo');
+      kenoUlt = null; Sonido.play('tap'); pintarKeno(); pintarMandos();
     });
-    $('#kAzar').onclick = () => { if (kenoJugando || auto) return; kenoSel = sorteoKeno(azar).slice(0, kenoSel.length || 5); kenoUlt = null; Sonido.play('tap'); pintar(); };
-    $('#kLimpiar').onclick = () => { if (kenoJugando || auto) return; kenoSel = []; kenoUlt = null; pintar(); };
-    const j = $('#jugarKeno'); if (j) j.onclick = () => this.jugarRapido(revisarMonto());
   },
+  opciones: () => `<div class="fila2"><button class="paso ancho" id="kAzar">Al azar</button><button class="paso ancho" id="kLimpiar" ${kenoSel.length ? '' : 'disabled'}>Limpiar</button></div>`,
+  boton: () => (kenoSel.length ? 'Jugar' : 'Elige números'),
+  conectar() {
+    const pon = (id, fn) => { const b = $(id); if (b) b.onclick = () => { if (kenoVa || auto) return; fn(); kenoUlt = null; Sonido.play('tap'); pintarKeno(); pintarMandos(); }; };
+    pon('#kAzar', () => { kenoSel = sorteoKeno(azar).slice(0, kenoSel.length || 5); }); pon('#kLimpiar', () => { kenoSel = []; });
+    if (!kenoSel.length) trabarBoton(true); const a = $('#bAuto'); if (a && !kenoSel.length) a.disabled = true;
+  },
+  jugar() { return this.jugarRapido(revisarMonto()); },
   async jugarRapido(m) {
-    if (!m || kenoJugando || !kenoSel.length || !apostar(m)) return null;
-    kenoJugando = true;
-    const sel = kenoSel.slice(), tabla = tablaKeno(sel.length, factor()), sacados = sorteoKeno(azar);
-    document.querySelectorAll('[data-kn]').forEach(b => b.classList.remove('sale', 'acierto'));
-    for (const x of sacados) {
-      const b = document.querySelector(`[data-kn="${x}"]`); if (b) b.classList.add(sel.includes(x) ? 'acierto' : 'sale');
-      Sonido.play(sel.includes(x) ? 'gema' : 'tic');
-      await espera(ms(130));
-    }
-    const k = sel.filter(x => sacados.includes(x)).length, f = tabla.find(t => t.k === k), pago = f ? m * f.x : 0;
-    kenoUlt = { sacados, k }; kenoJugando = false;
-    pagar(pago, m, juegoDe('keno'));
-    if (vista === 'juego:keno' && !auto) pintar();
+    if (!m || kenoVa || !kenoSel.length || !apostar(m)) return null;
+    const sel = kenoSel.slice(), sacados = sorteoKeno(azar), k = sel.filter(x => sacados.includes(x)).length, f = tablaKeno(sel.length, factor()).find(t => t.k === k), pago = f ? m * f.x : 0;
+    kenoVa = { m, pago }; kenoUlt = null; pintarKeno(); trabarBoton(true);
+    for (const x of sacados) { const b = document.querySelector(`[data-kn="${x}"]`); if (b) b.classList.add(sel.includes(x) ? 'acierto' : 'sale'); Sonido.play(sel.includes(x) ? 'gema' : 'tic'); await espera(ms(130)); }
+    kenoUlt = { sacados, k }; pintarKeno(); if (kenoVa) { kenoVa = null; pagar(pago, m, this); } trabarBoton(false);
     return { apuesta: m, pago };
   },
 });
 
 /* ---------- BACCARAT ---------- */
-let bacApuesta = 'jugador', bacRoad = [], bacMano = null, bacJugando = false;
+let bacApuesta = 'jugador', bacRoad = [], bacMano = null, bacVa = null;
 const NOMBRE_BAC = { jugador: 'Jugador', banca: 'Banca', empate: 'Empate' };
+function pintarPuestos() { const p = probsBaccarat(), pg = pagosBaccarat(factor()), e = $('#bPuestos'); if (!e) return; e.innerHTML = ['jugador', 'empate', 'banca'].map(a => `<button class="puesto-b ${a} ${bacApuesta === a ? 'on' : ''}" data-bac="${a}" aria-pressed="${bacApuesta === a}"><b>${NOMBRE_BAC[a]}</b><small>${fmtP(p[a])}</small><em>${fmtX(pg[a])}</em>${bacApuesta === a ? sim('ficha') : ''}</button>`).join(''); document.querySelectorAll('[data-bac]').forEach(b => b.onclick = () => { if (bacVa || auto) return; bacApuesta = b.dataset.bac; Sonido.play('ficha'); pintarPuestos(); }); }
+const caminoHTML = () => Array.from({ length: 48 }, (_, i) => { const r = bacRoad[i]; return `<i class="${r || ''}">${r ? NOMBRE_BAC[r][0] : ''}</i>`; }).join('');
 JUEGOS.push({
-  id: 'baccarat', e: '🎴', n: 'Baccarat', d: 'Jugador, banca o empate', col: '#6b2a3a', rtp: s => rtpBaccarat(s, 'jugador'), ocupado: () => bacJugando,
-  vista() {
-    const s = factor(), p = probsBaccarat(), pg = pagosBaccarat(s), h = bacMano;
-    const mano = (cartas, vis, tot, nom) => `<small>${nom}${tot != null ? ' · ' + tot : ''}</small><div class="mano">${cartas.slice(0, vis).map(c => cartaHTML(c)).join('')}</div>`;
-    return `<h2>🎴 Baccarat</h2><p class="sub">Se reparten dos manos y gana la que más se acerque a 9 (solo cuenta la última cifra; las figuras y el 10 valen cero). Apuestas a Jugador, Banca o Empate; las cartas se piden solas.</p>
-      <div class="mesa21">${mano(h ? h.j : [], h ? h.vj : 0, h && h.listo ? h.tj : null, 'Jugador')}${mano(h ? h.b : [], h ? h.vb : 0, h && h.listo ? h.tb : null, 'Banca')}${h && h.listo ? `<div class="res21">${h.gana === 'empate' ? 'Empate' : 'Gana ' + NOMBRE_BAC[h.gana]}</div>` : ''}</div>
-      ${bacRoad.length ? `<div class="road">${bacRoad.map(r => `<i class="${r}">${r === 'jugador' ? 'J' : r === 'banca' ? 'B' : 'E'}</i>`).join('')}</div>` : ''}
-      <div class="panel"><div class="opciones tres">${['jugador', 'banca', 'empate'].map(a => `<button class="op ${bacApuesta === a ? 'on' : ''}" data-bac="${a}"><b>${NOMBRE_BAC[a]}</b><small>${fmtP(p[a])} · paga ${fmtX(pg[a])}</small></button>`).join('')}</div>
-        <p class="sub" style="margin:8px 0 0">Si sale empate y apostaste a Jugador o Banca, recuperas tu apuesta.</p></div>
-      <div class="panel">${selectorHTML()}<button class="grande" id="repartirBac">Repartir · ${NOMBRE_BAC[bacApuesta]}</button></div>`;
-  },
-  conectar() {
-    document.querySelectorAll('[data-bac]').forEach(b => b.onclick = () => { if (bacJugando || auto) return; bacApuesta = b.dataset.bac; Sonido.play('tap'); pintar(); });
-    $('#repartirBac').onclick = () => this.jugarRapido(revisarMonto());
-  },
+  id: 'baccarat', e: '🎴', n: 'Baccarat', col: 'var(--fieltro)', rtp: s => rtpBaccarat(s, bacApuesta), ocupado: () => !!bacVa,
+  alSalir() { const b = bacVa; if (b) { bacVa = null; pagar(b.pago, b.m, this); } },
+  info: () => { const p = probsBaccarat(), pg = pagosBaccarat(factor()); return `<p>Se reparten dos manos y gana la que quede más cerca de 9. Solo cuenta la última cifra: el 10 y las figuras valen cero, el as uno. Las cartas extra se piden solas.</p>${tablaHTML(['jugador', 'banca', 'empate'].map(a => [NOMBRE_BAC[a], fmtX(pg[a]), fmtP(p[a])]))}<p>Si sale empate y apostaste a Jugador o Banca, recuperas tu apuesta.</p>`; },
+  escena() { const h = bacMano, lado = (k, n, m, t) => `<div class="lado-bac ${h && h.gana === k ? 'gana' : ''}" id="lb_${k}"><small>${n}</small><b id="t_${k}">${h ? t : ''}</b><div class="mano" id="m_${k}">${h ? m.map(c => cartaHTML(c)).join('') : ''}</div></div>`; return `<div class="mesa-bac">${lado('jugador', 'Jugador', h && h.j, h && h.tj)}${lado('banca', 'Banca', h && h.b, h && h.tb)}</div><div class="camino" id="bCamino" aria-label="Últimas manos">${caminoHTML()}</div><div class="puestos-bac" id="bPuestos"></div>`; },
+  montar: pintarPuestos,
+  boton: () => 'Repartir',
+  jugar() { return this.jugarRapido(revisarMonto()); },
   async jugarRapido(m) {
-    if (!m || bacJugando || !apostar(m)) return null;
-    bacJugando = true;
-    const a = bacApuesta, r = jugarBaccarat(azar), pg = pagosBaccarat(factor());
-    bacMano = Object.assign(r, { vj: 0, vb: 0, listo: false });
-    const orden = [['vj', 1], ['vb', 1], ['vj', 2], ['vb', 2]];
-    if (r.j.length > 2) orden.push(['vj', 3]);
-    if (r.b.length > 2) orden.push(['vb', 3]);
-    for (const [k, v] of orden) { bacMano[k] = v; Sonido.play('carta'); if (vista === 'juego:baccarat') pintar(); await espera(ms(380)); }
-    bacMano.listo = true;
-    bacRoad.push(r.gana); bacRoad = bacRoad.slice(-48);
-    const pago = r.gana === a ? m * pg[a] : r.gana === 'empate' ? m : 0;
-    bacJugando = false;
-    pagar(pago, m, juegoDe('baccarat'));
-    if (vista === 'juego:baccarat') pintar();
+    if (!m || bacVa || !apostar(m)) return null;
+    const a = bacApuesta, r = jugarBaccarat(azar), pg = pagosBaccarat(factor()), pago = r.gana === a ? m * pg[a] : r.gana === 'empate' ? m : 0;
+    bacVa = { m, pago }; bacMano = r; trabarBoton(true);
+    const tot = c => c.reduce((s, x) => s + valorBac(x), 0) % 10, llevan = { jugador: [], banca: [] };
+    for (const k of ['jugador', 'banca']) { const e = $('#m_' + k); if (e) { e.innerHTML = ''; $('#t_' + k).textContent = ''; $('#lb_' + k).classList.remove('gana'); } }
+    const orden = [['jugador', r.j[0]], ['banca', r.b[0]], ['jugador', r.j[1]], ['banca', r.b[1]], ['jugador', r.j[2]], ['banca', r.b[2]]].filter(x => x[1]);
+    for (const [k, c] of orden) { llevan[k].push(c); ponerCarta('#m_' + k, c); const t = $('#t_' + k); if (t) t.textContent = tot(llevan[k]); await espera(ms(llevan[k].length === 3 ? 620 : 380)); }
+    const g = $('#lb_' + r.gana); if (g) g.classList.add('gana');
+    if (bacRoad.length >= 48) bacRoad = bacRoad.slice(6); bacRoad.push(r.gana); const cm = $('#bCamino'); if (cm) cm.innerHTML = caminoHTML();
+    if (bacVa) { bacVa = null; pagar(pago, m, this); } trabarBoton(false);
     return { apuesta: m, pago };
   },
 });
 
 /* ---------- VIDEO PÓKER (Jotas o mejor, 8/5) ---------- */
 let vp = null;
-function cambiarPoker() {
+function pintarPoker() {
+  const h = vp, r = h ? (h.fase === 'fin' ? h.res : evaluarPoker(h.mano)) : null;
+  document.querySelectorAll('[data-mp]').forEach(e => e.classList.toggle('va', !!r && r.id === e.dataset.mp));
+  document.querySelectorAll('[data-hold]').forEach(b => { const on = h && h.hold[+b.dataset.hold]; b.classList.toggle('guardada', !!on); b.setAttribute('aria-pressed', !!on); });
+  const n = $('#nota'); if (n) n.textContent = !h ? 'Desde una pareja de jotas ya paga' : h.fase === 'fin' ? (h.res ? h.res.n : 'Sin premio') : r ? `Tienes ${r.n.toLowerCase()}` : 'Toca las que quieras guardar';
+}
+function cambiarPoker(sincrono) {
   const h = vp; if (!h || h.fase !== 'elegir') return;
-  h.mano = h.mano.map((c, i) => (h.hold[i] ? c : h.mazo.shift()));
-  h.res = evaluarPoker(h.mano); h.fase = 'fin';
-  Sonido.play('carta');
-  pagar(h.res ? h.apuesta * h.res.x : 0, h.apuesta, juegoDe('poker'));
-  if (vista === 'juego:poker') pintar();
+  const nuevas = h.hold.map(x => !x); h.mano = h.mano.map((c, i) => (h.hold[i] ? c : h.mazo.shift())); h.res = evaluarPoker(h.mano); h.fase = 'cambia';
+  const fin = () => { if (h.fase === 'fin') return; h.fase = 'fin'; pagar(h.res ? h.apuesta * h.res.x : 0, h.apuesta, juegoDe('poker')); if (enJuego('poker')) { pintarPoker(); pintarMandos(); } };
+  if (sincrono) return fin();
+  pintarMandos(); let k = 0; nuevas.forEach((va, i) => { if (va) setTimeout(() => { const b = document.querySelector(`[data-hold="${i}"]`); if (b) { b.innerHTML = cartaHTML(h.mano[i], false, 'llega'); Sonido.play('carta'); } }, ms(130 * k++)); });
+  setTimeout(fin, ms(130 * k + 360));
 }
 JUEGOS.push({
-  id: 'poker', e: '♠️', n: 'Video póker', d: 'Jotas o mejor', col: '#2a2a6b', nota: 'jugando perfecto ~97,3%',
-  ocupado: () => !!(vp && vp.fase === 'elegir'),
-  alSalir() { if (vp && vp.fase === 'elegir') cambiarPoker(); },
-  vista() {
-    const h = vp, ahora = h ? (h.fase === 'fin' ? h.res : evaluarPoker(h.mano)) : null;
-    return `<h2>♠️ Video póker</h2><p class="sub">Te tocan 5 cartas: toca las que quieres guardar y cambia las demás una sola vez. Paga según la mano final, desde una pareja de jotas. No cambia con la suerte del día: depende de cómo juegues.</p>
-      <div class="panel"><table class="tabla vp">${MANOS_POKER.map(mn => `<tr class="${ahora && ahora.id === mn.id ? 'activa' : ''}"><td>${mn.n}</td><td>${fmtX(mn.x)}</td></tr>`).join('')}</table></div>
-      <div class="vp-mano">${h ? h.mano.map((c, i) => `<button class="vp-carta ${h.hold[i] ? 'guardada' : ''}" data-hold="${i}" ${h.fase === 'elegir' ? '' : 'disabled'}>${cartaHTML(c)}<small>${h.hold[i] ? 'GUARDADA' : ''}</small></button>`).join('') : Array.from({ length: 5 }, () => '<div class="vp-carta"><div class="carta tapada"></div><small></small></div>').join('')}</div>
-      ${h ? `<div class="res21">${h.fase === 'fin' ? (h.res ? h.res.n + ' · ' + fmtX(h.res.x) : 'Sin premio') : ahora ? 'Tienes: ' + ahora.n : 'Elige qué cartas guardar'}</div>` : ''}
-      ${h && h.fase === 'elegir' ? '<button class="grande" id="cambiarVP">Cambiar las que no guardaste</button>' : `<div class="panel">${selectorHTML()}<button class="grande" id="repartirVP">Repartir</button></div>`}`;
-  },
-  conectar() {
-    const r = $('#repartirVP');
-    if (r) r.onclick = () => {
-      const m = revisarMonto(); if (!m || !apostar(m)) return;
-      const mazo = mazoBarajado(azar);
-      vp = { apuesta: m, mazo, mano: mazo.splice(0, 5), hold: [false, false, false, false, false], fase: 'elegir', res: null };
-      Sonido.play('carta'); pintar();
-    };
-    document.querySelectorAll('[data-hold]').forEach(b => b.onclick = () => { if (!vp || vp.fase !== 'elegir') return; const i = +b.dataset.hold; vp.hold[i] = !vp.hold[i]; Sonido.play('tap'); pintar(); });
-    const c = $('#cambiarVP'); if (c) c.onclick = cambiarPoker;
+  id: 'poker', e: '♠️', n: 'Video póker', col: 'var(--fieltro)', ocupado: () => !!(vp && vp.fase !== 'fin'),
+  alSalir() { if (vp && vp.fase === 'elegir') cambiarPoker(true); else if (vp && vp.fase === 'cambia') { vp.fase = 'fin'; pagar(vp.res ? vp.apuesta * vp.res.x : 0, vp.apuesta, this); } },
+  info: () => `<p>Te tocan 5 cartas. Guardas las que quieras y cambias el resto una sola vez. Paga según la mano final, desde una pareja de jotas.</p>${tablaHTML(MANOS_POKER.map(m => [m.n, fmtX(m.x)]))}<p>Este juego no cambia con la suerte del día: depende de cómo juegues. Jugando perfecto, de cada 100 fichas vuelven 97,3.</p>`,
+  escena: () => `<div class="vp-tabla">${MANOS_POKER.map(m => `<span data-mp="${m.id}">${m.n.replace('Pareja de jotas o más', 'Jotas o más')}<b>${fmtX(m.x)}</b></span>`).join('')}</div><div class="vp-mano">${Array.from({ length: 5 }, (_, i) => `<button class="vp-carta" data-hold="${i}" aria-label="Carta ${i + 1}">${vp ? cartaHTML(vp.mano[i]) : cartaHTML(null, true)}</button>`).join('')}</div><div class="nota-escena" id="nota"></div>`,
+  montar() { pintarPoker(); document.querySelectorAll('[data-hold]').forEach(b => b.onclick = () => { if (!vp || vp.fase !== 'elegir') return; const i = +b.dataset.hold; vp.hold[i] = !vp.hold[i]; Sonido.play('tap'); vibrar(6); pintarPoker(); pintarMandos(); }); },
+  ronda() { const h = vp; if (!h || h.fase === 'fin') return ''; const n = h.hold.filter(x => !x).length; return `<p class="aviso-ronda">${h.fase === 'cambia' ? 'Cambiando…' : n === 5 ? 'Toca las cartas que quieras guardar' : `Guardas ${5 - n}`}</p><div class="accion"><button class="jugar" id="cambiarVP" ${h.fase === 'elegir' ? '' : 'disabled'}>${n ? `Cambiar ${n === 5 ? 'todas' : n}` : 'Quedarme con todas'}</button></div>`; },
+  boton: () => 'Repartir',
+  conectar() { const c = $('#cambiarVP'); if (c) c.onclick = () => cambiarPoker(); },
+  async jugar() {
+    const m = revisarMonto(); if (!m || !apostar(m)) return;
+    const mazo = mazoBarajado(azar), h = vp = { apuesta: m, mazo, mano: mazo.splice(0, 5), hold: [false, false, false, false, false], fase: 'elegir', res: null };
+    pintarPoker(); pintarMandos();
+    for (let i = 0; i < 5; i++) { const b = document.querySelector(`[data-hold="${i}"]`); if (b && vp === h) { b.innerHTML = cartaHTML(h.mano[i], false, 'llega'); Sonido.play('carta'); } await espera(ms(90)); }
   },
 });

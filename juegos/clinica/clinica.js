@@ -3893,7 +3893,7 @@ function clGuardar(inmediato){
   if(inmediato){ clUltimoLocal = ahora; clUltimoCheck = ahora; guardar(); return; }
   if(ahora - clUltimoLocal > 5000){
     clUltimoLocal = ahora;
-    try{ localStorage.setItem(CLAVE_GUARDADO, JSON.stringify(datos)); }catch(e){}
+    guardarAqui();   // también anota que falta subirlo: si no, al volver ganaba la copia vieja de la nube
   }
   if(ahora - clUltimoCheck > 120000){ clUltimoCheck = ahora; guardar(); }
 }

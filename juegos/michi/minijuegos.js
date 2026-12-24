@@ -20,20 +20,28 @@ function nube(c, x, y, w, h, color) {
 }
 
 const Mini = {
-  m: null, juego: null, raf: 0, ultimo: 0, jugando: false, puntos: 0, alTerminar: null,
-  canvas: null, ctx: null, dpr: 1, W: 0, H: 0, top: 70, sprites: new Map(), michi: null,
+  m: null, juego: null, raf: 0, ultimo: 0, jugando: false, puntos: 0, medalla: 0, alTerminar: null, listo: null,
+  canvas: null, ctx: null, dpr: 1, W: 0, H: 0, top: 70, sprites: new Map(), img: {},
 
-  async abrir(m) {
-    this.m = m;
+  abrir(m) {
+    this.m = m; this.jugando = false; this.juego = null;
+    document.body.classList.add('jugando');
     $('#mini').hidden = false;
     this.canvas = $('#miniCanvas'); this.ctx = this.canvas.getContext('2d');
-    this.medir();
     if (!this._conectado) this.conectar();
-    this.jugando = false;
-    $('#miniPuntos').textContent = '0'; $('#miniExtra').textContent = '';
-    this.michi = await michiImagen({ pelaje: E.efectos.arcoiris ? 'arcoiris' : E.pelaje, ropa: E.puesto.ropa, ojos: 'normal', boca: 'lengua' });
-    this.tarjetaInicio();
-    this.fondoQuieto();
+    this.medir(); this.marcar(0); $('#miniExtra').textContent = '';
+    this.listo = this.cargar();
+    this.tarjetaInicio(); this.fondoQuieto();
+  },
+  /* Michi vestido como está. En los penales ataja el Michi de la otra persona. */
+  async cargar() {
+    const yo = { pelaje: E.efectos.arcoiris ? 'arcoiris' : E.pelaje, ropa: E.puesto.ropa, sombrero: E.puesto.sombrero, accesorio: E.puesto.accesorio };
+    const otro = Nube.otro();
+    const pide = { michi: michiImagen({ ...yo, boca: 'lengua' }), abre: michiImagen({ ...yo, ojos: 'feliz', boca: 'abierta' }), uy: michiImagen({ ...yo, ojos: 'sorpresa', boca: 'o' }) };
+    if (this.m.id === 'penales') pide.arquero = michiImagen(otro && otro.nombre ? { ...visualDe(otro), ojos: 'normal' } : { pelaje: E.pelaje === 'gris' ? 'crema' : 'gris' });
+    if (this.m.id === 'burbujas') COLOR_BURBUJA.forEach((_, i) => { pide['burbuja' + i] = imagenSVG(burbujaSVG(i, 50, 50, 49)); });
+    if (!this.img.moneda) { pide.moneda = imagenSVG(TRAZOS.moneda, '0 0 24 24'); pide.huella = imagenSVG(huellaSVG(12, 13, 1.1, '#fff'), '0 0 24 24'); }
+    for (const [k, v] of Object.entries(pide)) this.img[k] = await v;
   },
   medir() {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -56,61 +64,85 @@ const Mini = {
     window.addEventListener('resize', () => { if (!$('#mini').hidden) { this.medir(); if (!this.jugando) this.fondoQuieto(); } });
     $('#miniSalir').onclick = () => { if (this.jugando) this.fin(); else this.cerrar(); };
   },
+  /* Los puntos, con cuánto falta para la próxima medalla. */
+  marcar(n) {
+    const m = this.m, k = medallaPor(m, n), desde = m.metas[k - 1] || 0, hasta = m.metas[k];
+    $('#miniPuntos').textContent = fmt(n);
+    $('#miniAvance').style.setProperty('--v', hasta ? Math.min(100, (n - desde) / (hasta - desde) * 100).toFixed(1) : 100);
+    if (k !== this.medalla || !$('#miniMedalla').firstChild) $('#miniMedalla').innerHTML = medallaSVG(Math.min(4, k + 1));
+    if (this.jugando && k > this.medalla) { aviso(['', '🥉', '🥈', '🥇', '💎'][k], 'Medalla de ' + NOMBRE_MEDALLA[k].toLowerCase()); Sonido.play('logro'); }
+    this.medalla = k;
+  },
   api() {
     const self = this;
     return {
       get W() { return self.W; }, get H() { return self.H; }, get top() { return self.top; },
-      puntos(n) { self.puntos = n; $('#miniPuntos').textContent = fmt(n); },
-      extra(t) { $('#miniExtra').textContent = t; },
-      etiqueta(t) { $('#miniEtiqueta').textContent = t; },
+      puntos(n) { if (n === self.puntos) return; self.puntos = n; self.marcar(n); },
+      extra(t) { const e = $('#miniExtra'); if (e.textContent !== t) e.textContent = t; },
+      vidas(n) { $('#miniExtra').innerHTML = [0, 1, 2].map(i => ico('animo', i < n ? '' : 'gastada')).join(''); },
       sonido(n) { Sonido.play(n); },
       nota(f, d) { Sonido.nota(f, d); },
       vibrar,
       fin() { self.fin(); },
-      emoji: (ch, s) => self.emoji(ch, s),
-      get michi() { return self.michi; },
+      get michi() { return self.img.michi; }, get abre() { return self.img.abre || self.img.michi; }, get uy() { return self.img.uy || self.img.michi; },
     };
   },
-  emoji(ch, s) {
+  /* Un dibujo ya hecho a su tamaño: dibujar el SVG en cada cuadro es lento. */
+  sprite(clave, s, pintar) {
     s = Math.round(s);
-    const k = ch + '@' + s;
+    const k = clave + '@' + s;
     if (this.sprites.has(k)) return this.sprites.get(k);
-    const c = document.createElement('canvas');
-    const px = Math.ceil(s * 1.3 * this.dpr);
+    const c = document.createElement('canvas'), px = Math.ceil(s * 1.3 * this.dpr);
     c.width = c.height = px;
-    const x = c.getContext('2d');
-    x.font = `${Math.round(s * this.dpr)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(ch, px / 2, px / 2 + s * 0.06 * this.dpr);
+    pintar(c.getContext('2d'), px, s * this.dpr);
     const spr = { c, s: px / this.dpr };
     if (this.sprites.size > 400) this.sprites.clear();
     this.sprites.set(k, spr);
     return spr;
+  },
+  emoji(ch, s) {
+    return this.sprite(ch, s, (x, px, t) => {
+      x.font = `${Math.round(t)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(ch, px / 2, px / 2 + t * 0.06);
+    });
   },
   dibujarEmoji(ctx, ch, x, y, s, rot = 0, alpha = 1) {
     const sp = this.emoji(ch, s);
     ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); if (rot) ctx.rotate(rot);
     ctx.drawImage(sp.c, -sp.s / 2, -sp.s / 2, sp.s, sp.s); ctx.restore();
   },
+  /* Lo mismo con un dibujo propio (this.img), de s de ancho y centrado. */
+  dibujar(ctx, nombre, x, y, s) {
+    const im = this.img[nombre]; if (!im) return;
+    const sp = this.sprite(nombre, s, (z, px, q) => z.drawImage(im, (px - q) / 2, (px - q) / 2, q, q));
+    ctx.drawImage(sp.c, x - sp.s / 2, y - sp.s / 2, sp.s, sp.s);
+  },
   fondoQuieto() {
     const c = this.ctx, g = c.createLinearGradient(0, 0, 0, this.H);
-    g.addColorStop(0, '#cfeaff'); g.addColorStop(1, '#fde7f0');
+    g.addColorStop(0, this.m.fondo[0]); g.addColorStop(1, this.m.fondo[1]);
     c.fillStyle = g; c.fillRect(0, 0, this.W, this.H);
   },
+  metasHTML(p) { return `<div class="metas">${this.m.metas.map((x, i) => `<span class="${p >= x ? 'ya' : ''}">${medallaSVG(i + 1)}${fmt(x)}</span>`).join('')}</div>`; },
+  tarjeta(html) {
+    const t = $('#miniTarjeta');
+    t.innerHTML = `<div class="mini-caja">${tapaJuego(this.m.id, '0 6 160 84')}<div class="dentro">${html}</div></div>`;
+    t.querySelector('[data-salir]').onclick = () => this.cerrar();
+    const j = t.querySelector('[data-jugar]');
+    if (j) j.onclick = async () => { j.disabled = true; await this.listo; if (!$('#mini').hidden && !this.jugando) this.empezar(); };
+  },
   tarjetaInicio() {
-    const m = this.m, rec = E.records[m.id] || 0;
-    $('#miniTarjeta').innerHTML = `<div class="mini-caja"><div class="e">${m.emoji}</div><h2>${esc(m.nombre)}</h2>
-      <p class="texto-suave">${esc(m.desc)}</p><div class="como">👆 ${esc(m.como)}</div>
-      <p class="texto-suave">${rec ? 'Tu récord: <b>' + fmt(rec) + '</b>' : 'Todavía no tienes récord'}</p>
-      <div class="fila-botones"><button class="boton claro" data-salir>Salir</button><button class="boton" data-jugar>▶ Jugar</button></div></div>`;
-    $('#miniTarjeta').querySelector('[data-jugar]').onclick = () => this.empezar();
-    $('#miniTarjeta').querySelector('[data-salir]').onclick = () => this.cerrar();
+    const m = this.m, rec = E.records[m.id] || 0, otro = Nube.otro(), suyo = otro && otro.records && otro.records[m.id];
+    this.tarjeta(`<h2>${esc(m.nombre)}</h2><p class="suave" style="margin-top:4px">${esc(m.desc)}</p>
+      ${this.metasHTML(rec)}
+      <p class="suave">${rec ? 'Tu récord: <b>' + fmt(rec) + '</b>' : 'Todavía no tienes récord'}${suyo ? `<br>${esc(otro.persona)}: <b>${fmt(suyo)}</b>` : ''}</p>
+      ${juegoDelDia().id === m.id ? '<p style="margin:10px 0 0"><span class="nuevo">Juego del día: paga doble</span></p>' : ''}
+      <div class="fila-botones dos"><button class="boton claro" data-salir>Salir</button><button class="boton" data-jugar>${ico('play')}Jugar</button></div>`);
   },
   empezar() {
     $('#miniTarjeta').innerHTML = '';
-    $('#miniEtiqueta').textContent = 'Puntos';
     this.medir();
-    this.puntos = 0; $('#miniPuntos').textContent = '0'; $('#miniExtra').textContent = '';
+    this.puntos = 0; this.marcar(0); $('#miniExtra').textContent = '';
     this.juego = JUEGOS[this.m.id](this.api());
     this.jugando = true; this.ultimo = performance.now();
     Sonido.play('tap');
@@ -129,28 +161,28 @@ const Mini = {
     this.jugando = false;
     cancelAnimationFrame(this.raf);
     Sonido.play('fin');
-    const r = this.alTerminar ? this.alTerminar(this.m, this.puntos) : { monedas: 0, xp: 0, record: false, puntos: this.puntos };
-    const p = puedeJugar();
+    const r = this.alTerminar(this.m, this.puntos), p = puedeJugar(), nuevo = r.record && r.puntos > 0;
+    const k = medallaPor(this.m, r.puntos), falta = this.m.metas[k];
     setTimeout(() => {
-      $('#miniTarjeta').innerHTML = `<div class="mini-caja"><div class="e">${r.record && r.puntos ? '🏆' : this.m.emoji}</div>
-        <h2>${r.record && r.puntos ? '¡Nuevo récord!' : '¡Bien jugado!'}</h2>
-        <div class="grande">${fmt(r.puntos)}</div>
-        ${r.record && r.anterior ? '<span class="nuevo">Antes: ' + fmt(r.anterior) + '</span>' : !r.record && E.records[this.m.id] ? '<p class="texto-suave">Récord: ' + fmt(E.records[this.m.id]) + '</p>' : ''}
-        <div class="premios"><span>🪙 +${r.monedas}</span><span>⭐ +${r.xp} XP</span></div>
-        ${p.ok ? '' : '<p class="texto-suave">' + esc(p.motivo) + '</p>'}
-        <div class="fila-botones"><button class="boton claro" data-salir>Volver</button>${p.ok ? '<button class="boton" data-otra>↻ Otra vez</button>' : ''}</div></div>`;
-      const t = $('#miniTarjeta');
-      t.querySelector('[data-salir]').onclick = () => this.cerrar();
-      const o = t.querySelector('[data-otra]'); if (o) o.onclick = () => this.empezar();
-      if (r.record && r.puntos) confeti(['🏆', '⭐', '✨']);
+      if ($('#mini').hidden) return;
+      this.tarjeta(`<h2>${nuevo ? '¡Nuevo récord!' : '¡Bien jugado!'}</h2><div class="grande">${fmt(r.puntos)}</div>
+        <p class="suave" style="margin-top:2px">${nuevo ? (r.anterior ? 'Antes: ' + fmt(r.anterior) : 'Tu primera marca') : 'Tu récord: ' + fmt(E.records[this.m.id] || 0)}</p>
+        ${this.metasHTML(r.puntos)}
+        ${falta ? `<p class="suave">Te faltaron ${fmt(falta - r.puntos)} para la de ${NOMBRE_MEDALLA[k + 1].toLowerCase()}</p>` : ''}
+        <div class="premios"><span>${ico('moneda')}+${r.monedas}${r.delDia ? ' (doble)' : ''}</span><span>${ico('estrella')}+${r.xp}</span></div>
+        ${r.premioMedalla ? `<p style="margin:10px 0 0"><span class="nuevo">Medalla nueva: +${r.premioMedalla} monedas</span></p>` : ''}
+        ${p.ok ? '' : '<p class="suave">' + esc(p.motivo) + '</p>'}
+        <div class="fila-botones dos"><button class="boton claro" data-salir>Volver</button>${p.ok ? `<button class="boton" data-jugar>${ico('otra')}Otra vez</button>` : ''}</div>`);
+      if (nuevo) confeti();
     }, 350);
   },
   cerrar() {
     this.jugando = false; cancelAnimationFrame(this.raf);
     $('#mini').hidden = true; $('#miniTarjeta').innerHTML = '';
+    document.body.classList.remove('jugando');
     this.juego = null;
     pintarTodo();
-    if (colaNivel.length) setTimeout(mostrarNivel, 300);
+    setTimeout(siguienteHoja, 300);
   },
 };
 
@@ -162,7 +194,7 @@ const JUEGOS = {
   lluvia(api) {
     const BUENOS = ['🍎', '🍓', '🐟', '🧀', '🥛', '🍕', '🧁', '🍣', '🍪', '🍉'];
     const g = { x: api.W / 2, tx: api.W / 2, items: [], spawn: 0.4, pts: 0, vidas: 3, iman: 0, golpe: 0, salto: 0, izq: false, der: false, part: [] };
-    const vidas = () => api.extra('❤️'.repeat(g.vidas) + '🤍'.repeat(3 - g.vidas));
+    const vidas = () => api.vidas(g.vidas);
     vidas();
     return {
       down(x) { g.tx = x; }, move(x, y) { g.tx = x; },
@@ -216,7 +248,8 @@ const JUEGOS = {
         const mw = s * 2.2, mh = mw * 210 / 200;
         if (g.iman > 0) { c.fillStyle = 'rgba(255,215,90,.25)'; c.beginPath(); c.arc(g.x, H - mh * 0.55, mw * 0.75, 0, Math.PI * 2); c.fill(); }
         const my = H - mh - s * 0.25 - (g.salto > 0 ? 10 : 0);
-        if (api.michi) c.drawImage(api.michi, g.x - mw / 2 + sx, my, mw, mh);
+        const cerca = g.items.find(i => i.y > my - 130 && Math.abs(i.x - g.x) < s * 1.6), cara = g.golpe > 0 || (cerca && cerca.malo) ? api.uy : cerca ? api.abre : api.michi;
+        if (cara) c.drawImage(cara, g.x - mw / 2 + sx, my, mw, mh);
         c.font = '700 20px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#c46a1c';
         for (const p of g.part) { c.globalAlpha = Math.min(1, p.t * 2); c.fillText(p.txt, p.x, p.y); }
         c.globalAlpha = 1;
@@ -227,7 +260,7 @@ const JUEGOS = {
   /* ---------- Burbujas ---------- */
   burbujas(api) {
     const COLS = 7, FILAS = 9;
-    const COL = ['#ff8fb3', '#6fc3f0', '#ffd166', '#82d48b', '#b99af0'];
+    const COL = COLOR_BURBUJA;
     const g = { celdas: [], tiempo: 60, pts: 0, part: [], sacude: 0, txt: [] };
     const nuevaBurbuja = (c, y) => ({ col: Math.floor(Math.random() * COL.length), y, estrella: false });
     const geo = () => {
@@ -320,11 +353,9 @@ const JUEGOS = {
           const b = g.celdas[cc][f]; if (!b) continue;
           const x = ox + (cc + 0.5) * t, y = oy + (b.y + 0.5) * t, r = t * 0.44;
           if (b.estrella) { Mini.dibujarEmoji(c, '⭐', x, y, r * 2); continue; }
-          const gr = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
-          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, COL[b.col]); gr.addColorStop(1, COL[b.col]);
-          c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-          c.fillStyle = 'rgba(60,40,60,.55)';
-          c.beginPath(); c.arc(x - r * 0.28, y + r * 0.05, r * 0.09, 0, Math.PI * 2); c.arc(x + r * 0.28, y + r * 0.05, r * 0.09, 0, Math.PI * 2); c.fill();
+          const im = Mini.img['burbuja' + b.col];
+          if (im) Mini.dibujar(c, 'burbuja' + b.col, x, y, r * 2);
+          else { c.fillStyle = COL[b.col]; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
         }
         c.restore();
         for (const p of g.part) { c.globalAlpha = Math.max(0, p.t / 0.6); c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, 5, 0, Math.PI * 2); c.fill(); }
@@ -405,7 +436,7 @@ const JUEGOS = {
           redondeado(c, -w / 2, -h / 2, w, h, 12); c.fill();
           c.shadowColor = 'transparent';
           if (frente) Mini.dibujarEmoji(c, cd.ch, 0, 0, w * 0.55);
-          else { c.globalAlpha = 0.5; Mini.dibujarEmoji(c, '🐾', 0, 0, w * 0.42); c.globalAlpha = 1; }
+          else { c.globalAlpha = 0.6; Mini.dibujar(c, 'huella', 0, 0, w * 0.62); c.globalAlpha = 1; }
           c.restore();
         });
         for (const x of g.txt) {
@@ -485,7 +516,7 @@ const JUEGOS = {
           if (p.tipo === 'resorte') { c.strokeStyle = '#ec7fa9'; c.lineWidth = 4; c.beginPath(); const cx = p.x + p.w / 2; for (let i = 0; i < 4; i++) { c.moveTo(cx - 10, p.y - 4 - i * 5); c.lineTo(cx + 10, p.y - 6 - i * 5); } c.stroke(); }
           c.restore();
         }
-        for (const m of g.mon) Mini.dibujarEmoji(c, '🪙', m.x, m.y, 28);
+        for (const m of g.mon) Mini.dibujar(c, 'moneda', m.x, m.y, 28);
         const mw = 74, mh = mw * 210 / 200;
         if (api.michi) { c.save(); c.translate(g.x, g.y + 30 - mh * 0.5); c.scale(g.mira, 1); c.drawImage(api.michi, -mw / 2, -mh / 2, mw, mh); c.restore(); }
         c.restore();
@@ -504,7 +535,7 @@ const JUEGOS = {
       g.ops = barajar([g.palabra, ...(g.tinta === g.palabra ? [] : [g.tinta]), ...otros]);
       g.resto = g.limite;
     };
-    const vidas = () => api.extra('❤️'.repeat(g.vidas) + '🤍'.repeat(3 - g.vidas));
+    const vidas = () => api.vidas(g.vidas);
     const error = () => {
       g.vidas--; g.racha = 0; g.flash = 0.35; g.flashCol = 'rgba(239,68,68,.25)'; api.sonido('mal'); api.vibrar(50); vidas();
       if (g.vidas <= 0) { api.fin(); return true; }
@@ -564,7 +595,7 @@ const JUEGOS = {
   caida(api) {
     const g = { x: api.W / 2, tx: api.W / 2, vel: 230, dist: 0, filas: [], aves: [], mon: [], vidas: 3, inv: 0, sig: 260, monedas: 0, izq: false, der: false, t: 0 };
     const yM = () => api.top + (api.H - api.top) * 0.2;
-    const vidas = () => api.extra('❤️'.repeat(g.vidas) + '🤍'.repeat(3 - g.vidas));
+    const vidas = () => api.vidas(g.vidas);
     vidas();
     const nuevaFila = () => {
       const W = api.W, hueco = Math.max(120, 200 - g.dist * 0.012), gx = entre(16, W - hueco - 16);
@@ -620,7 +651,7 @@ const JUEGOS = {
           for (let x = 10; x < r.gx - 10; x += 34) { c.beginPath(); c.ellipse(x, r.y - 12, 12, 7, -0.4, 0, Math.PI * 2); c.fill(); }
           for (let x = r.gx + r.hueco + 14; x < W; x += 34) { c.beginPath(); c.ellipse(x, r.y - 12, 12, 7, 0.4, 0, Math.PI * 2); c.fill(); }
         }
-        for (const m of g.mon) Mini.dibujarEmoji(c, '🪙', m.x, m.y, 30);
+        for (const m of g.mon) Mini.dibujar(c, 'moneda', m.x, m.y, 30);
         for (const a of g.aves) { c.save(); c.translate(a.x, a.y); if (a.vx > 0) c.scale(-1, 1); Mini.dibujarEmoji(c, '🐦', 0, 0, 34); c.restore(); }
         const parpadea = g.inv > 0 && Math.floor(g.inv * 10) % 2 === 0;
         if (!parpadea) {
@@ -630,7 +661,7 @@ const JUEGOS = {
           c.strokeStyle = '#a07a5a'; c.lineWidth = 1.5;
           c.beginPath(); c.moveTo(g.x - 44, y - 62); c.lineTo(g.x - 14, y - 22); c.moveTo(g.x + 44, y - 62); c.lineTo(g.x + 14, y - 22); c.stroke();
           const mw = 62, mh = mw * 210 / 200;
-          if (api.michi) c.drawImage(api.michi, g.x - mw / 2, y - mh / 2, mw, mh);
+          if (api.uy) c.drawImage(g.inv > 0 ? api.uy : api.michi, g.x - mw / 2, y - mh / 2, mw, mh);
         }
       },
     };
@@ -705,7 +736,8 @@ const JUEGOS = {
         Mini.dibujarEmoji(c, '🎯', ax + aw * 0.09, ay + ah * 0.35, 28); Mini.dibujarEmoji(c, '🎯', ax + aw * 0.91, ay + ah * 0.35, 28);
         c.globalAlpha = 1;
         const arqX = ax + aw * g.arq.x;
-        Mini.dibujarEmoji(c, '🐶', arqX, ay + ah * 0.62, Math.min(64, aw * 0.2));
+        const im = Mini.img.arquero, aq = aw * 0.24;
+        if (im) c.drawImage(im, arqX - aq / 2, ay + ah - aq * 1.02, aq, aq * 1.05);
         Mini.dibujarEmoji(c, '🧤', arqX - aw * 0.09, ay + ah * 0.5, 26); Mini.dibujarEmoji(c, '🧤', arqX + aw * 0.09, ay + ah * 0.5, 26);
         if (g.rastro.length > 1) { c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); g.rastro.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); }
         const b = g.bola;
@@ -762,7 +794,8 @@ const JUEGOS = {
         if (g.error > 0) { c.fillStyle = `rgba(239,68,68,${g.error * 0.3})`; c.fillRect(0, 0, W, H); }
         const ps = pads();
         const mw = Math.min(130, W * 0.3), mh = mw * 210 / 200;
-        if (api.michi) c.drawImage(api.michi, W / 2 - mw / 2, ps[0].y - mh - 30, mw, mh);
+        const cara = g.estado === 'fin' ? api.uy : g.luz >= 0 ? api.abre : api.michi;
+        if (cara) c.drawImage(cara, W / 2 - mw / 2, ps[0].y - mh - 30, mw, mh);
         c.font = '600 18px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff';
         c.fillText(g.estado === 'muestra' ? 'Escucha…' : g.estado === 'turno' ? '¡Tu turno!' : g.estado === 'fin' ? 'Ups…' : '¡Bien!', W / 2, ps[0].y - 12);
         for (const p of ps) {
@@ -771,7 +804,7 @@ const JUEGOS = {
           c.globalAlpha = on ? 1 : 0.55;
           c.fillStyle = PADS[p.i].c; redondeado(c, p.x, p.y, p.w, p.h, 28); c.fill();
           c.shadowColor = 'transparent'; c.globalAlpha = on ? 0.9 : 0.45;
-          Mini.dibujarEmoji(c, '🐾', p.x + p.w / 2, p.y + p.h / 2, p.w * 0.38);
+          Mini.dibujar(c, 'huella', p.x + p.w / 2, p.y + p.h / 2, p.w * 0.6);
           c.globalAlpha = 1;
         }
       },

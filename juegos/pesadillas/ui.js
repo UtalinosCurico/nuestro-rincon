@@ -31,7 +31,7 @@ function hoyClave(t = Date.now()) {
   }
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function quien() { try { return localStorage.getItem('rinconQuien') || null; } catch (e) { return null; } }
+function quien() { return RinconNube.quien(); }
 const claveDe = (base, p) => base + '__' + (p || 'invitado');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTiempo = s => { s = Math.max(0, Math.round(s || 0)); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
@@ -185,10 +185,7 @@ function regalarAMichi(monedas, xp) {
 const Nube = {
   lista: false, remoto: null, enVuelo: false,
   async leer() {
-    const r = await fetch(JUEGO.api + '?claves=' + JUEGO.rama, { cache: 'no-store' });
-    if (!r.ok) throw new Error('GET ' + r.status);
-    const j = await r.json();
-    const o = objeto(j && j.data && j.data[JUEGO.rama]);
+    const o = objeto(await RinconNube.leer(JUEGO.rama));
     o.marcador = objeto(o.marcador); o.diario = objeto(o.diario); o.respaldo = objeto(o.respaldo);
     this.remoto = o; this.lista = true;
     return o;
@@ -196,14 +193,8 @@ const Nube = {
   /* Relee justo antes de postear: así no se pisa lo que subió el otro aparato. */
   async escribir(mutar) {
     if (!this.lista) return false;
-    await this.leer();
-    mutar(this.remoto);
-    const r = await fetch(JUEGO.api, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: { [JUEGO.rama]: this.remoto } }),
-    });
-    if (!r.ok) throw new Error('POST ' + r.status);
-    return true;
+    // `mutar` puede correr más de una vez (si el otro guardó justo antes): siempre sobre lo recién leído
+    return RinconNube.escribir(JUEGO.rama, async () => { mutar(await this.leer()); return this.remoto; });
   },
   marcadorDe() {
     return {
@@ -586,7 +577,7 @@ function mostrarMenu() {
   m.innerHTML = `<div class="menu-caja">
     <div class="menu-arriba"><button class="volver" id="mVolver">‹ Rincón</button><button class="redondo" id="mSonido" aria-label="Sonido">${Sonido.mudo() ? '🔇' : '🔊'}</button></div>
     <div class="luna"></div>
-    <div class="michi-dormido"><div class="cojin"></div>${typeof michiSVG === 'function' ? michiSVG({ pelaje: a.pelaje, ropa: a.ropa, ojos: 'cerrados', boca: 'masca' }) : ''}${[a.sombrero, a.accesorio].map(id => ACCESORIOS[id] ? `<span class="acc ${ACCESORIOS[id][1]}">${ACCESORIOS[id][0]}</span>` : '').join('')}<span class="zzz">z</span><span class="zzz">z</span></div>
+    <div class="michi-dormido"><div class="cojin"></div>${michiSVG({ pelaje: a.pelaje, ropa: a.ropa, sombrero: a.sombrero, accesorio: a.accesorio, ojos: 'cerrados', boca: 'masca' })}<span class="zzz">z</span><span class="zzz">z</span></div>
     <h1 class="titulo">Pesadillas<span>de ${esc(nombreMichi())}</span></h1>
     <p class="frase">${esc(conNombre(pick(TEXTOS.inicio)))}</p>
     <div class="botones">
@@ -712,7 +703,7 @@ function hojaAjustes() {
 function cambiarPersona(p) {
   if (UI.pantalla === 'juego' && M && !M.fin) guardarSueno();
   guardarPerfil();
-  try { localStorage.setItem('rinconQuien', p); } catch (e) { /* nada */ }
+  RinconNube.fijarQuien(p);
   PERFIL = leerPerfil(p) || perfilNuevo(p);
   Musica.encendida = PERFIL.ajustes.musica; Musica.vibrar = PERFIL.ajustes.vibrar;
   Arte.apariencia = leerApariencia(p); Arte.listoT = 0;

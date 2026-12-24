@@ -27,6 +27,13 @@ const APUESTAS = [
 APUESTAS.forEach(a => { a.casos = Array.from({ length: 37 }, (_, n) => n).filter(a.ok).length; });
 const pagoRuleta = (casos, s) => redX(36 / casos * s);
 const rtpRuleta = s => 18 / 37 * pagoRuleta(18, s);
+/* cada lugar del paño y los números que cubre: con eso se paga cualquier mezcla de fichas */
+const LUGARES = Object.assign(Object.fromEntries(Array.from({ length: 37 }, (_, n) => ['n' + n, [n]])),
+  Object.fromEntries(APUESTAS.map(a => [a.id, Array.from({ length: 37 }, (_, n) => n).filter(a.ok)])),
+  Object.fromEntries([1, 2, 0].map((r, i) => ['c' + (i + 1), Array.from({ length: 36 }, (_, k) => k + 1).filter(n => n % 3 === r)])));
+const pagoLugar = (id, s) => pagoRuleta(LUGARES[id].length, s);
+/* lo que vuelve con el número n, dadas las fichas puestas ({ lugar: monto }) */
+const cobroRuleta = (fichas, n, s) => Object.keys(fichas).reduce((a, id) => a + (LUGARES[id].includes(n) ? fichas[id] * pagoLugar(id, s) : 0), 0);
 
 /* ---------- rueda de la fortuna ---------- */
 const RUEDA_BASE = [
@@ -91,13 +98,20 @@ function multMinas(k, m, s) { let f = 1; for (let i = 0; i < k; i++) f *= (CASIL
 const pSegura = (k, m) => (CASILLAS - m - k) / (CASILLAS - k);
 const rtpMinas = s => NORMAL * s;
 
-/* ---------- plinko: 12 filas, 13 casilleros ---------- */
-const FILAS_PLINKO = 12;
-const PLINKO_BASE = [24, 9, 3.5, 1.8, 1.1, 0.7, 0.3, 0.7, 1.1, 1.8, 3.5, 9, 24];
+/* ---------- plinko: 8, 12 o 16 filas y tres riesgos ----------
+   Cada tabla va de la orilla al medio (es simétrica). Están elegidas para que
+   todas devuelvan entre 96,7% y 97,5%: cambia qué tan repartido viene, no cuánto. */
 const COMB = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; };
-const pPlinko = k => COMB(FILAS_PLINKO, k) / Math.pow(2, FILAS_PLINKO);
-const plinko = s => PLINKO_BASE.map(x => redX(x * s));
-const rtpPlinko = s => plinko(s).reduce((a, x, k) => a + x * pPlinko(k), 0);
+const PLINKO_FILAS = [8, 12, 16];
+const PLINKO_RIESGO = { bajo: 'Bajo', medio: 'Medio', alto: 'Alto' };
+const PLINKO_TABLAS = {
+  8: { bajo: [5, 1.9, 1.1, 1, 0.5], medio: [13, 3, 1.2, 0.7, 0.4], alto: [29, 4, 1.4, 0.3, 0.2] },
+  12: { bajo: [9, 2.8, 1.5, 1.3, 1.1, 1, 0.5], medio: [24, 9, 3.5, 1.8, 1.1, 0.7, 0.3], alto: [150, 23, 8, 2, 0.7, 0.2, 0.2] },
+  16: { bajo: [16, 8, 2, 1.4, 1.3, 1.1, 1.1, 1, 0.5], medio: [100, 40, 10, 5, 2.9, 1.4, 1, 0.5, 0.3], alto: [1000, 120, 25, 9, 4, 1.9, 0.2, 0.2, 0.2] },
+};
+const pPlinko = (k, n = 12) => COMB(n, k) / Math.pow(2, n);
+const plinko = (s, n = 12, riesgo = 'medio') => Array.from({ length: n + 1 }, (_, k) => redX(PLINKO_TABLAS[n][riesgo][Math.min(k, n - k)] * s));
+const rtpPlinko = (s, n = 12, riesgo = 'medio') => plinko(s, n, riesgo).reduce((a, x, k) => a + x * pPlinko(k, n), 0);
 
 /* ---------- raspe y gana: tres iguales ganan ---------- */
 const RASPE_BASE = [{ e: '🍋', x: 1, p: .16 }, { e: '🍒', x: 2, p: .12 }, { e: '🔔', x: 4, p: .06 }, { e: '⭐', x: 10, p: .015 }, { e: '💎', x: 50, p: .0035 }];
@@ -283,7 +297,8 @@ const CASCADA = {
   ],
   scatter: { e: '🍭', p: 2, pagos: { 4: 3, 5: 5, 6: 100 } },
   multi: { e: '🌈', p: 1.4, valores: [{ v: 2, p: 30 }, { v: 3, p: 20 }, { v: 4, p: 14 }, { v: 5, p: 12 }, { v: 8, p: 8 }, { v: 10, p: 7 }, { v: 15, p: 4 }, { v: 25, p: 3 }, { v: 50, p: 1.5 }, { v: 100, p: 0.5 }] },
-  stats: { gana: 0.417, gratisCada: 207 },                     // medido en Node con 800.000 jugadas (aprox.)
+  stats: { gana: 0.417, gratisCada: 207, bono: 33.7 },         // medido en Node: 800.000 jugadas y 744.000 bonos
+  precioBono: 35,                                              // comprar las tiradas gratis cuesta 35 apuestas: vuelve 33,7 en promedio
 };
 const tramoCascada = n => (n >= 12 ? 2 : n >= 10 ? 1 : 0);
 const pagoCascada = (sim, n, s) => redX(sim.pagos[tramoCascada(n)] * CASCADA.K * s);
@@ -322,6 +337,14 @@ function jugadaCascada(az, s) {
   let quedan = tiradas[0].gratis, x = tiradas[0].x;
   for (let i = 0; i < quedan && i < 200; i++) { const t = tiradaCascada(az, s, true); tiradas.push(t); x += t.x; quedan += t.gratis; }
   return { tiradas, x, gratis: tiradas.length - 1 };
+}
+
+/* las tiradas gratis compradas: lo mismo que cuando salen solas, sin la tirada que las trae */
+const rtpBono = s => CASCADA.stats.bono / CASCADA.precioBono * s;
+function bonoCascada(az, s) {
+  const tiradas = []; let quedan = CASCADA.gratis, x = 0;
+  for (let i = 0; i < quedan && i < 200; i++) { const t = tiradaCascada(az, s, true); tiradas.push(t); x += t.x; quedan += t.gratis; }
+  return { tiradas, x, gratis: tiradas.length, bono: true };
 }
 
 /* devolución de cada juego para un factor de suerte (se muestra en Cuentas y en el panel) */

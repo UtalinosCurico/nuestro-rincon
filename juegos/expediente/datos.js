@@ -28,19 +28,6 @@ const DISTRITOS = [
   { n: 'Costa y cordillera', e: '🌊', d: 'De las caletas de Iloca a los cerros de Los Queñes.' },
 ];
 
-/* Los pelajes de Michi (mismos de la casita): michi.js busca esta tabla con este nombre. */
-const PELAJES = [
-  { id: 'crema',   c: { cuerpo: '#efdcb4', cabeza: '#f3e6c8', oscuro: '#e7d2a6', oreja: '#ecd3d8', ojo: '#3d3a33' } },
-  { id: 'naranja', c: { cuerpo: '#f2b16b', cabeza: '#f6c58a', oscuro: '#e08f45', oreja: '#f6c9c4', ojo: '#3d3a33' } },
-  { id: 'gris',    c: { cuerpo: '#b8bcc6', cabeza: '#cdd0d8', oscuro: '#9aa0ad', oreja: '#efcdd5', ojo: '#2f3340' } },
-  { id: 'blanco',  c: { cuerpo: '#f4f1ea', cabeza: '#ffffff', oscuro: '#e2ddd2', oreja: '#f3cbd5', ojo: '#3a5a8a' } },
-  { id: 'negro',   c: { cuerpo: '#4b4747', cabeza: '#5b5656', oscuro: '#373333', oreja: '#c98e9b', ojo: '#e3c45a' } },
-  { id: 'rosa',    c: { cuerpo: '#f3bfd0', cabeza: '#f8d4e0', oscuro: '#e7a3bb', oreja: '#fde6ee', ojo: '#5a3a4a' } },
-  { id: 'celeste', c: { cuerpo: '#b5d8f0', cabeza: '#cfe6f6', oscuro: '#94c2e3', oreja: '#f6d6e2', ojo: '#2c4a6a' } },
-  { id: 'lila',    c: { cuerpo: '#cdb9ec', cabeza: '#ddd0f3', oscuro: '#b59fdf', oreja: '#f6d9e9', ojo: '#3f2f63' } },
-  { id: 'dorado',  c: { cuerpo: '#e9c46a', cabeza: '#f2d68d', oscuro: '#d4a94a', oreja: '#f7d9c4', ojo: '#5a3d16' } },
-];
-
 /* ------------------------------------------------------------
    OBJETOS — id | emoji | nombre | dónde suele haber
    Solo emojis antiguos (hasta 2018), para que se vean en cualquier teléfono.

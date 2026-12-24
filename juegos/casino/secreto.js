@@ -42,10 +42,10 @@ function vistaSecreto() {
   const b = borrador, ev = CFG.evento && CFG.evento.hasta > Date.now() ? CFG.evento : null;
   const marc = Nube.remoto ? Nube.remoto.marcador : {};
   const vales = todosLosVales().slice().reverse();
-  return `<h2>🕹️ Panel de la casa</h2><p class="sub">Solo tú entras aquí. Lo que cambies llega a los dos teléfonos al abrir el casino (o en unos minutos) y se ve en los porcentajes de cada juego.</p>
-    <div class="stats">${PERSONAS.map(p => { const m = marc[p] || {}; return `<div><small>${p}</small><b>${m.fichas != null ? fmt(m.fichas) + ' 🪙' : '—'}</b><small>${m.jugadas ? fmt(m.jugadas) + ' jugadas · ' + fmt(m.canjeado || 0) + ' en premios' : 'sin datos aún'}</small></div>`; }).join('')}</div>
+  return `<h2 class="primero">Panel de la casa</h2><p class="sub">Solo tú entras aquí. Lo que cambies llega a los dos teléfonos al abrir el casino (o en unos minutos) y se ve en los porcentajes de cada juego.</p>
+    <div class="stats">${PERSONAS.map(p => { const m = marc[p] || {}; return `<div><small>${p}</small><b>${m.fichas != null ? fmt(m.fichas) : '—'}</b><small>${m.jugadas ? fmt(m.jugadas) + ' jugadas · ' + fmt(m.canjeado || 0) + ' en premios' : 'sin datos aún'}</small></div>`; }).join('')}</div>
     <h2>Tasa de ganancia</h2>
-    ${PERSONAS.map(p => { const v = Math.round(b.devolucion[p] * 100); return `<div class="panel"><div class="fila"><b>${p}</b><span class="pozo" style="font-size:22px;margin:0" id="lbl_${p}">${v}%</span></div>
+    ${PERSONAS.map(p => { const v = Math.round(b.devolucion[p] * 100); return `<div class="panel"><div class="fila"><b>${p}</b><span class="cifra" id="lbl_${p}">${v}%</span></div>
       <input type="range" min="50" max="150" step="1" value="${v}" data-dev="${p}" style="width:100%">
       <div class="chips cuatro">${PRESETS.map(([n, t]) => `<button class="chip ${v === n ? 'sel' : ''}" data-preset="${p}|${n}">${t}<br><small>${n}%</small></button>`).join('')}</div>
       <p class="sub" style="margin:8px 0 0" id="txt_${p}">${textoDev(v)}</p></div>`; }).join('')}
@@ -54,16 +54,16 @@ function vistaSecreto() {
         <input type="checkbox" data-pr="${i}" data-campo="activo" ${p.activo ? 'checked' : ''} aria-label="Activo">
         <input class="e" value="${esc(p.e)}" data-pr="${i}" data-campo="e" aria-label="Emoji">
         <input class="n" value="${esc(p.n)}" data-pr="${i}" data-campo="n" aria-label="Nombre">
-        <label>🪙<input type="number" min="1" value="${p.precio}" data-pr="${i}" data-campo="precio"></label>
-        <label>🎡<input type="number" min="0" max="100" step="0.1" value="${p.peso}" data-pr="${i}" data-campo="peso">%</label>
-        <button class="chip" data-quitar="${i}" aria-label="Quitar">🗑️</button><small class="dias" id="dias_${i}">≈ ${diasDe(p.precio)} días de regalo</small></div>`).join('')}
-      <button class="chip" id="agregarPremio" style="margin-top:8px">＋ Agregar premio</button>
+        <label>Precio<input type="number" min="1" value="${p.precio}" data-pr="${i}" data-campo="precio"></label>
+        <label>Ruleta<input type="number" min="0" max="100" step="0.1" value="${p.peso}" data-pr="${i}" data-campo="peso">%</label>
+        <button class="chip" data-quitar="${i}" aria-label="Quitar el premio">Quitar</button><small class="dias" id="dias_${i}">≈ ${diasDe(p.precio)} días de regalo</small></div>`).join('')}
+      <button class="chip" id="agregarPremio" style="margin-top:8px">Agregar premio</button>
       <div class="fila" style="margin-top:12px"><span>Precio de un giro de la ruleta de antojos</span><input type="number" min="1" id="precioAntojo" value="${b.antojoPrecio}" style="width:100px"></div>
       <div class="fila"><span>Lo máximo que se gana en una jugada</span><input type="number" min="1000" step="1000" id="topeJugada" value="${b.tope}" style="width:110px"></div>
       <p class="sub" style="margin:0">Con ${fmt(b.tope)}, el premio mayor necesita al menos ${Math.max(1, Math.ceil((b.premios.reduce((a, p) => Math.max(a, p.activo ? p.precio : 0), 0)) / b.tope))} ${Math.ceil((b.premios.reduce((a, p) => Math.max(a, p.activo ? p.precio : 0), 0)) / b.tope) === 1 ? 'golpe' : 'golpes'} de suerte seguidos: ninguna jugada sola lo regala.</p>
       <p class="sub" id="resAntojos" style="margin:8px 0 0">${resumenAntojos(b)}</p></div>
     <button class="grande" id="guardarPanel">Guardar cambios</button>
-    <h2>Hora feliz</h2><div class="panel">${ev ? `<p>🍀 Activa para <b>${ev.para === 'todos' ? 'los dos' : esc(ev.para)}</b>: devuelve ${Math.round(ev.valor * 100)}% hasta las ${new Date(ev.hasta).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.</p><button class="grande claro" id="quitarEvento">Terminarla ya</button>` : `
+    <h2>Hora feliz</h2><div class="panel">${ev ? `<p>Activa para <b>${ev.para === 'todos' ? 'los dos' : esc(ev.para)}</b>: devuelve ${Math.round(ev.valor * 100)}% hasta las ${new Date(ev.hasta).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.</p><button class="grande claro" id="quitarEvento">Terminarla ya</button>` : `
       <p class="sub" style="margin:0 0 8px">Un rato en que la casa devuelve más. A quien le toque le aparece «¡Hora feliz!» en el casino.</p>
       <div class="fila"><span>Para</span><select id="evPara"><option value="Catalina">Catalina</option><option value="Diego">Diego</option><option value="todos">Los dos</option></select></div>
       <div class="fila"><span>Devuelve <b id="evLbl">120%</b></span><input type="range" id="evValor" min="100" max="160" value="120"></div>
@@ -74,13 +74,13 @@ function vistaSecreto() {
       <div class="fila"><span>Fichas</span><input type="number" id="regMonto" min="1" value="1000" style="width:110px"></div>
       <input id="regMsg" placeholder="Un mensajito (opcional)" maxlength="120" style="width:100%;margin-top:6px">
       <button class="grande verde" id="regalar">Enviar el regalo</button><p class="sub" style="margin:6px 0 0">Le llega la próxima vez que abra el casino.</p></div>
-    <h2>Vales</h2>${vales.length ? vales.map(v => valeHTML(v, v.estado !== 'cumplido' && !v.subiendo ? `<button class="chip ok" data-cumplir="${esc(v.id)}">Cumplido</button>` : '')).join('') : '<p class="sub">Nadie ha canjeado nada todavía.</p>'}
-    <div class="pie"><button id="salirPanel">🚪 Salir del panel</button></div>`;
+    <h2>Vales</h2>${vales.length ? vales.map(v => valeHTML(v, v.estado !== 'cumplido' && !v.subiendo ? `<button class="mini-b" data-cumplir="${esc(v.id)}">Cumplido</button>` : '')).join('') : '<p class="sub">Nadie ha canjeado nada todavía.</p>'}
+    <div class="pie"><button id="salirPanel">Salir del panel</button></div>`;
 }
 async function guardarConfig(mutar, txt) {
   try { await Nube.escribir(R => { mutar(R.config); R.config.t = Date.now(); }); }
   catch (e) { aviso('No se pudo guardar: revisa la conexión'); return false; }
-  borrador = null; Sonido.play('gana'); aviso(txt || 'Guardado ✓', 'gana'); pintar(); return true;
+  borrador = null; Sonido.play('gana'); aviso(txt || 'Guardado', 'gana'); pintar(); return true;
 }
 function conectarSecreto() {
   if (!secretoAbierto) return;
@@ -115,7 +115,7 @@ function conectarSecreto() {
     ev.onclick = () => {
       const d = $('#evDura').value, ahora = new Date();
       const hasta = d === 'dia' ? new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59).getTime() : Date.now() + (+d) * 60000;
-      guardarConfig(c => { c.evento = { hasta, valor: +$('#evValor').value / 100, para: $('#evPara').value }; }, 'Hora feliz activada 🍀');
+      guardarConfig(c => { c.evento = { hasta, valor: +$('#evValor').value / 100, para: $('#evPara').value }; }, 'Hora feliz activada');
     };
   }
   const q = $('#quitarEvento'); if (q) q.onclick = () => guardarConfig(c => { c.evento = null; }, 'Hora feliz terminada');
@@ -124,7 +124,7 @@ function conectarSecreto() {
     if (m < 1) return aviso('¿Cuántas fichas?');
     try { await Nube.escribir(R => { if (!Array.isArray(R.regalos[para])) R.regalos[para] = []; R.regalos[para].push({ id: uid(), fichas: m, msg, de: quien() || 'Diego', t: Date.now() }); }); }
     catch (e) { return aviso('No se pudo enviar: revisa la conexión'); }
-    Sonido.play('premio'); aviso(`Regalo enviado: ${fmt(m)} 🪙 para ${para}`, 'gana'); $('#regMsg').value = '';
+    Sonido.play('premio'); aviso(`Regalo enviado: ${fmt(m)} fichas para ${para}`, 'gana'); $('#regMsg').value = '';
     if (para === quien()) sincronizar(true);
   };
   document.querySelectorAll('[data-cumplir]').forEach(x => x.onclick = () => cumplirVale(x.dataset.cumplir));
