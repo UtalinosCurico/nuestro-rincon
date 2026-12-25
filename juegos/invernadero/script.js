@@ -17,7 +17,7 @@
    0. CONSTANTES
    ============================================================ */
 const JUEGO = {
-  version: '1.2.0',
+  version: '2.0.0',
   claveVieja: 'invernaderoRincon_v1',         // guardado anterior, sin dueño
   api: '/api/estado',
   marcadorCada: 60000,        // ms entre publicaciones del marcador
@@ -626,13 +626,31 @@ const ESPECIES = todasLasEspecies();
 const ESPECIES_TOTAL = ESPECIES.length;
 
 /** Reconstruye un fenotipo "de muestra" desde un id de especie (para el herbario). */
+/** Cómo se dibuja cada cultivar secreto en el herbario: [forma, color, hoja, intensidad, porte, b(rillo) n(éctar)]. */
+const LOOK_SECRETO = {
+  aurora:['F1','202','abanicada',2,1,'b'], onix:['F1','222','cordada',2,1,'b'], fantasma:['F4','alb','cordada',1,1,'b'],
+  quimera:['F2','111','plumada',1,1,''], linaje:['F4','200','cordada',1,1,''], crepusculo:['F3','210','cordada',2,1,'n'],
+  sirena:['F2','201','abanicada',1,1,'b'], sol:['F1','002','cordada',2,2,''], luna:['F4','000','cordada',0,0,'b'],
+  sangre:['F2','020','cordada',2,1,''], bruma:['F4','111','plumada',0,1,''], miel:['F4','011','cordada',1,1,'n'],
+  jade:['F1','211','cordada',1,2,'n'], cenizas:['F2','222','cordada',0,1,''], primera:['F3','alb','cordada',1,0,''],
+  fenix:['F1','022','plumada',2,2,''], nostalgia:['F4','121','abanicada',1,1,''], catalina:['F2','010','cordada',0,0,'bn'],
+  diego:['F3','200','cordada',2,2,'b'], cactus:['F4','002','cordada',2,1,''], orquidea:['F4','alb','abanicada',1,1,'n'],
+  edelweiss:['F1','000','cordada',1,1,''], oasis:['F2','201','cordada',1,1,'b'], selva:['F2','202','abanicada',2,2,''],
+  ventisca:['F4','200','abanicada',2,1,'b'], trinidad:['F1','221','abanicada',1,2,'b'], eterna:['F1','220','abanicada',2,2,'bn'],
+};
 function fenotipoDeEspecie(id) {
   if (id.startsWith('sec-')) {
     const s = SECRETOS.find(x => 'sec-' + x.id === id);
-    return { secreto:s.id, nombre:s.nombre, rareza:s.rareza, emo:s.emo, forma:'F1',
-             color:'222', hoja:'abanicada', sat:2, talla:1, brillo:true, nectar:true,
-             estable:true, vigor:true, dosisA:2, dosisB:2, dosisC:2, albina:false, rasgo:null,
-             hex:'#6b5f7a', hexHoja:'#7fa274', cientifico:'Cultivar «' + s.nombre + '»', puntos:22 };
+    // El herbario la dibuja como es de verdad: antes todos los cultivares secretos
+    // salían como la misma estrella morada.
+    const [forma, color, hoja, sat, talla, extra] = LOOK_SECRETO[s.id] || ['F1', '222', 'abanicada', 2, 1, 'bn'];
+    const alb = color === 'alb';
+    const f = { secreto:s.id, nombre:s.nombre, rareza:s.rareza, emo:s.emo, forma, color, hoja, sat, talla,
+                brillo:extra.includes('b'), nectar:extra.includes('n'), estable:true, vigor:true,
+                dosisA:alb ? 0 : +color[0], dosisB:alb ? 0 : +color[1], dosisC:alb ? 0 : +color[2],
+                albina:alb, rasgo:null, cientifico:'Cultivar «' + s.nombre + '»', puntos:22 };
+    f.hex = hexDe(f); f.hexHoja = hexHojaDe(f);
+    return f;
   }
   let [forma, color, hoja, suf] = String(id).split('-');
   // Un guardado viejo o un respaldo dañado puede traer ids que ya no existen:
@@ -707,51 +725,70 @@ function hojaPath(tipo, x, y, largo, lado) {
 function petalosSVG(f, cx, cy, r) {
   const c1 = f.hex, c2 = tinte(f.hex, 0, 6, -13), c3 = tinte(f.hex, 0, -12, 17);
   let s = '';
-  if (f.forma === 'F1') {                       // estrella: seis pétalos en punta
+  if (f.forma === 'F1') {                       // estrella: seis puntas facetadas, mitad luz y mitad sombra
     for (let i = 0; i < 6; i++) {
-      const ang = (i * 60) - 90;
-      s += `<path d="M${cx},${cy} L${cx - r * 0.26},${cy - r * 0.5} L${cx},${cy - r * 1.12} L${cx + r * 0.26},${cy - r * 0.5}Z"
-        fill="${i % 2 ? c1 : c2}" transform="rotate(${ang} ${cx} ${cy})" stroke="${c2}" stroke-width=".6" stroke-linejoin="round"/>`;
+      const giro = `transform="rotate(${i * 60} ${cx} ${cy})"`;
+      s += `<path d="M${cx},${cy} L${cx - r * 0.3},${cy - r * 0.5} L${cx},${cy - r * 1.14}Z" fill="${tinte(c1, 0, 0, 5)}" ${giro}/>`;
+      s += `<path d="M${cx},${cy} L${cx + r * 0.3},${cy - r * 0.5} L${cx},${cy - r * 1.14}Z" fill="${c2}" ${giro}/>`;
     }
   } else if (f.forma === 'F2') {                // copa: tres pétalos de tulipán
     const petalo = (giro, relleno, borde) =>
-      `<path d="M${cx},${cy + r * 0.52} C${cx - r * 0.52},${cy + r * 0.18} ${cx - r * 0.48},${cy - r * 0.86} ${cx},${cy - r * 1.04}
-        C${cx + r * 0.48},${cy - r * 0.86} ${cx + r * 0.52},${cy + r * 0.18} ${cx},${cy + r * 0.52}Z"
+      `<path d="M${cx},${cy + r * 0.52} C${cx - r * 0.58},${cy + r * 0.2} ${cx - r * 0.52},${cy - r * 0.86} ${cx},${cy - r * 1.06}
+        C${cx + r * 0.52},${cy - r * 0.86} ${cx + r * 0.58},${cy + r * 0.2} ${cx},${cy + r * 0.52}Z"
         fill="${relleno}" stroke="${borde}" stroke-width=".6" stroke-linejoin="round"
         transform="rotate(${giro} ${cx} ${cy + r * 0.5})"/>`;
-    s += petalo(-30, c2, c2) + petalo(30, c2, c2) + petalo(0, c1, c2);
-    s += `<path d="M${cx},${cy + r * 0.3} Q${cx - r * 0.14},${cy - r * 0.4} ${cx},${cy - r * 0.86}
-      Q${cx + r * 0.14},${cy - r * 0.4} ${cx},${cy + r * 0.3}Z" fill="${c3}" opacity=".55"/>`;
+    s += petalo(-32, c2, c2) + petalo(32, c2, c2) + petalo(0, c1, c2);
+    s += `<path d="M${cx},${cy + r * 0.3} Q${cx - r * 0.16},${cy - r * 0.4} ${cx},${cy - r * 0.88}
+      Q${cx + r * 0.16},${cy - r * 0.4} ${cx},${cy + r * 0.3}Z" fill="${c3}" opacity=".6"/>`;
   } else if (f.forma === 'F3') {                // campana colgante del extremo del tallo
-    s += `<path d="M${cx - r * 0.18},${cy - r * 0.98} C${cx - r * 0.8},${cy - r * 0.5} ${cx - r * 0.76},${cy + r * 0.24} ${cx - r * 0.6},${cy + r * 0.58}
-      Q${cx},${cy + r * 0.92} ${cx + r * 0.6},${cy + r * 0.58}
+    s += `<path d="M${cx - r * 0.18},${cy - r * 0.98} C${cx - r * 0.8},${cy - r * 0.5} ${cx - r * 0.76},${cy + r * 0.24} ${cx - r * 0.66},${cy + r * 0.58}
+      Q${cx},${cy + r * 0.94} ${cx + r * 0.66},${cy + r * 0.58}
       C${cx + r * 0.76},${cy + r * 0.24} ${cx + r * 0.8},${cy - r * 0.5} ${cx + r * 0.18},${cy - r * 0.98}Z"
       fill="${c1}" stroke="${c2}" stroke-width=".7" stroke-linejoin="round"/>`;
+    s += `<path d="M${cx + r * 0.1},${cy - r * 0.96} C${cx + r * 0.72},${cy - r * 0.5} ${cx + r * 0.7},${cy + r * 0.24} ${cx + r * 0.62},${cy + r * 0.6}
+      Q${cx + r * 0.3},${cy + r * 0.8} ${cx + r * 0.14},${cy + r * 0.8}Z" fill="${c2}" opacity=".45"/>`;
     // Borde festoneado de la boca
-    s += `<path d="M${cx - r * 0.6},${cy + r * 0.58} q${r * 0.2},${r * 0.26} ${r * 0.4},${r * 0.02}
-      q${r * 0.2},${r * 0.26} ${r * 0.4},${r * 0.02} q${r * 0.2},${r * 0.26} ${r * 0.4},${-r * 0.04}"
-      fill="none" stroke="${c2}" stroke-width="1.1" stroke-linecap="round"/>`;
-    s += `<path d="M${cx},${cy + r * 0.7} l0,${r * 0.3}" stroke="${tinte(f.hex, 20, 12, 26)}" stroke-width="1.2" stroke-linecap="round"/>`;
-    s += `<ellipse cx="${cx - r * 0.3}" cy="${cy - r * 0.3}" rx="${r * 0.16}" ry="${r * 0.4}" fill="${c3}" opacity=".5"/>`;
-  } else {                                      // sencilla: cinco pétalos redondos
+    s += `<path d="M${cx - r * 0.66},${cy + r * 0.58} q${r * 0.22},${r * 0.3} ${r * 0.44},${r * 0.04}
+      q${r * 0.22},${r * 0.28} ${r * 0.44},${0} q${r * 0.22},${r * 0.26} ${r * 0.44},${-r * 0.04}"
+      fill="none" stroke="${c2}" stroke-width="1.3" stroke-linecap="round"/>`;
+    s += `<path d="M${cx},${cy + r * 0.7} l0,${r * 0.3}" stroke="${tinte(f.hex, 20, 12, 26)}" stroke-width="1.6" stroke-linecap="round"/>`;
+    s += `<ellipse cx="${cx - r * 0.34}" cy="${cy - r * 0.24}" rx="${r * 0.14}" ry="${r * 0.42}" fill="${c3}" opacity=".6"/>`;
+  } else {                                      // sencilla: cinco pétalos redondos con su nervio
     for (let i = 0; i < 5; i++) {
-      const ang = (i * 72) - 90;
-      s += `<ellipse cx="${cx}" cy="${cy - r * 0.66}" rx="${r * 0.36}" ry="${r * 0.56}"
-        fill="${i % 2 ? c1 : tinte(c1, 0, 0, 4)}" stroke="${c2}" stroke-width=".55"
-        transform="rotate(${ang} ${cx} ${cy})"/>`;
+      const giro = `transform="rotate(${i * 72} ${cx} ${cy})"`;
+      s += `<ellipse cx="${cx}" cy="${cy - r * 0.64}" rx="${r * 0.4}" ry="${r * 0.56}"
+        fill="${i % 2 ? c1 : tinte(c1, 0, 0, 4)}" stroke="${c2}" stroke-width=".6" ${giro}/>`;
+      s += `<path d="M${cx},${cy - r * 0.34} V${cy - r * 0.86}" stroke="${c2}" stroke-width=".9" stroke-linecap="round" opacity=".65" ${giro}/>`;
     }
   }
-  const centro = f.forma === 'F3' ? '' :
-    `<circle cx="${cx}" cy="${cy}" r="${r * 0.3}" fill="${tinte(f.hex, 18, 10, 22)}"/>
-     <circle cx="${cx}" cy="${cy}" r="${r * 0.17}" fill="${tinte(f.hex, 26, 18, 34)}"/>`;
-  return s + centro;
+  if (f.forma === 'F3') return s;
+  const polen = tinte(f.hex, 26, 18, 34);
+  s += `<circle cx="${cx}" cy="${cy}" r="${r * 0.3}" fill="${tinte(f.hex, 18, 10, 22)}"/>`;
+  for (let i = 0; i < 5; i++) s += `<circle cx="${cx}" cy="${cy - r * 0.2}" r="${r * 0.07}" fill="${polen}" transform="rotate(${i * 72 + 36} ${cx} ${cy})"/>`;
+  return s + `<circle cx="${cx}" cy="${cy}" r="${r * 0.12}" fill="${polen}"/>`;
 }
 
+/** Encuadre justo de una planta en flor (cuadrado), o solo de su corola. */
+function vistaPlanta(f, soloFlor) {
+  const r = 13 + f.talla * 1.9, cima = 62 - f.talla * 14;
+  const cy = f.forma === 'F3' ? cima + r * 0.62 : cima - r * 0.38;
+  const lado = soloFlor ? r * 2.75 : 95 - (Math.min(cima, cy) - r * 1.12);
+  const y = soloFlor ? cy - lado * 0.47 : 95 - lado;
+  return [50 - lado / 2, y, lado, lado].map(n => Math.round(n * 10) / 10).join(' ');
+}
+/** Encuadre de la ficha: se acerca mientras la planta es chica y se aleja cuando crece. */
+function vistaFicha(f, prog) {
+  if (etapaDe(prog) > 3) return '14 2 72 92';
+  const alt = (30 + f.talla * 14) * lim((prog - 0.1) / 0.72, 0.06, 1);
+  const lado = Math.round(lim(alt + 28, 34, 92));
+  return [50 - lado / 2, 95 - lado, lado, lado].join(' ');
+}
 /**
  * Dibuja una planta completa.
  * @param {object} f  fenotipo
  * @param {number} prog 0..1 progreso de crecimiento
- * @param {object} opt { escala, sombra, id }
+ * @param {object} opt { sombra, id, vista } — `vista` es el viewBox, o 'flor' para ver solo la corola.
+ *   Sin `vista`, una planta en flor se encuadra justa: las bajitas ya no salen como un puntito.
  */
 function svgPlanta(f, prog, opt) {
   opt = opt || {};
@@ -762,7 +799,8 @@ function svgPlanta(f, prog, opt) {
   const alt = alturaMax * lim((p - 0.1) / 0.72, 0.06, 1);
   const tallo = f.hexHoja;
   const uid = opt.id || ('g' + Math.random().toString(36).slice(2, 7));
-  let s = `<svg class="planta-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`;
+  const vista = opt.vista === 'flor' ? vistaPlanta(f, true) : opt.vista || (p >= 1 ? vistaPlanta(f) : '0 0 100 100');
+  let s = `<svg class="planta-svg${opt.vista === 'flor' ? ' solo-flor' : ''}" viewBox="${vista}" preserveAspectRatio="xMidYMax meet" aria-hidden="true">`;
 
   if (opt.sombra !== false) {
     s += `<ellipse cx="50" cy="${suelo + 2}" rx="${16 + alt * 0.16}" ry="3.4" fill="rgba(70,52,32,.22)"/>`;
@@ -770,38 +808,46 @@ function svgPlanta(f, prog, opt) {
 
   if (et === 0) {                                        // ---- semilla
     const asoma = p / 0.16;
-    s += `<ellipse cx="50" cy="${suelo - 2}" rx="4.2" ry="5.4" fill="#a98357" transform="rotate(-12 50 ${suelo - 2})"/>`;
-    s += `<path d="M46.4,${suelo - 4} q3.6,-2.4 7.2,0" stroke="#8a693f" stroke-width="1" fill="none"/>`;
-    if (asoma > .55) s += `<path d="M50,${suelo - 6} q1,-4 3.6,-5.4" stroke="${tallo}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+    s += `<path d="M38,${suelo} q12,-9 24,0z" fill="#6d4a2e"/><path d="M41,${suelo - 1.4} q9,-5.6 18,0" stroke="#8a6340" stroke-width="1.2" fill="none"/>`;
+    if (asoma < .7) s += `<ellipse cx="50" cy="${suelo - 5}" rx="3.6" ry="4.6" fill="#c79a66" transform="rotate(-12 50 ${suelo - 5})"/>`;
+    if (asoma > .4) {
+      const h = 5 + asoma * 7;
+      s += `<path d="M50,${suelo - 4} q-.6,${-h * .6} 1,${-h}" stroke="${tallo}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+      s += `<path d="M51,${suelo - 4 - h} q-6,-1 -7,-5.4 q5.6,-.6 7,5.4zM51,${suelo - 4 - h} q1,-5 6.6,-5 q-.8,4.8 -6.6,5z" fill="${tinte(tallo, 0, 6, 10)}"/>`;
+    }
     return s + '</svg>';
   }
 
   const cima = suelo - alt;
   // Tallo
   const curva = (f.talla - 1) * 3;
-  s += `<path d="M50,${suelo} Q${50 + curva},${suelo - alt * 0.55} 50,${cima}"
-     stroke="${tallo}" stroke-width="${2 + f.talla * 0.5}" fill="none" stroke-linecap="round"/>`;
+  const ancho = 2.6 + f.talla * 0.6, traza = `M50,${suelo} Q${50 + curva},${suelo - alt * 0.55} 50,${cima}`;
+  s += `<path d="${traza}" stroke="${tinte(tallo, 0, 4, -10)}" stroke-width="${ancho + 1}" fill="none" stroke-linecap="round"/>`;
+  s += `<path d="${traza}" stroke="${tallo}" stroke-width="${ancho - .3}" fill="none" stroke-linecap="round"/>`;
 
   // Hojas: aparecen desde el brote y se multiplican con la altura
   const nHojas = et === 1 ? 2 : Math.min(6, 2 + Math.floor(alt / 13));
+  const nervio = tinte(f.hexHoja, 0, 4, -14);
   for (let i = 0; i < nHojas; i++) {
     const y = suelo - (alt * (0.2 + 0.66 * (i / Math.max(1, nHojas - 1))));
     const lado = i % 2 ? 1 : -1;
-    const largo = (9 + f.talla * 1.6) * (et === 1 ? 0.72 : 1) * (1 - i * 0.05);
-    s += `<path d="${hojaPath(f.hoja, 50, y, largo, lado)}" fill="${f.hoja === 'plumada' ? 'none' : tinte(f.hexHoja, 0, 0, i % 2 ? 3 : -3)}"
-      stroke="${tinte(f.hexHoja, 0, 4, -12)}" stroke-width="${f.hoja === 'plumada' ? 1.3 : 0.6}" stroke-linecap="round"/>`;
+    const largo = (12.5 + f.talla * 2) * (et === 1 ? 0.72 : 1) * (1 - i * 0.05);
+    const plumada = f.hoja === 'plumada';
+    s += `<path d="${hojaPath(f.hoja, 50, y, largo, lado)}" fill="${plumada ? 'none' : tinte(f.hexHoja, 0, 0, i % 2 ? 4 : -3)}"
+      stroke="${plumada ? tinte(f.hexHoja, 0, 4, -6) : nervio}" stroke-width="${plumada ? 1.8 : 0.7}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    if (!plumada) s += `<path d="M50,${y} q${lado * largo * .45},${-largo * .22} ${lado * largo * .8},${-largo * .1}" stroke="${nervio}" stroke-width=".7" fill="none" stroke-linecap="round" opacity=".7"/>`;
   }
 
   if (et === 1) return s + '</svg>';
 
   if (et === 2) {                                        // ---- tallo sin capullo
-    s += `<circle cx="50" cy="${cima}" r="2" fill="${tinte(f.hexHoja, 0, 6, 10)}"/>`;
+    s += `<path d="M50,${cima + 1} q-5,-2 -5,-7 q5,1 5,7zM50,${cima + 1} q5,-2 5,-7 q-5,1 -5,7z" fill="${tinte(f.hexHoja, 0, 8, 10)}"/>`;
     return s + '</svg>';
   }
 
   if (et === 3) {                                        // ---- capullo
     const abre = (p - ETAPAS[2].hasta) / (ETAPAS[3].hasta - ETAPAS[2].hasta);
-    const r = 4 + abre * 3;
+    const r = 5 + abre * 3.6;
     s += `<ellipse cx="50" cy="${cima - r * 0.4}" rx="${r * 0.78}" ry="${r}" fill="${tinte(f.hex, 0, -10, -6)}"/>`;
     s += `<path d="M${50 - r * 0.8},${cima + r * 0.3} q${r * 0.8},${-r * 0.7} ${r * 1.6},0"
        fill="none" stroke="${f.hexHoja}" stroke-width="1.4"/>`;
@@ -810,13 +856,18 @@ function svgPlanta(f, prog, opt) {
   }
 
   // ---- flor abierta
-  const r = 11 + f.talla * 1.6;
+  const r = 13 + f.talla * 1.9;
+  if (f.talla === 2) {                                   // las altas llevan un botón al costado
+    const yb = suelo - alt * .58;
+    s += `<path d="M50,${yb} q9,-2 10,-11" stroke="${tallo}" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      <ellipse cx="60" cy="${yb - 14}" rx="3" ry="4.4" fill="${tinte(f.hex, 0, -6, -5)}"/><path d="M57,${yb - 11.4} q3,3.4 6,0" stroke="${f.hexHoja}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+  }
   // La campana cuelga del extremo del tallo; el resto se apoya encima.
   const cy = f.forma === 'F3' ? cima + r * 0.62 : cima - r * 0.38;
   if (f.brillo) {
     s += `<defs><radialGradient id="br${uid}"><stop offset="0%" stop-color="${tinte(f.hex, 0, 20, 26)}" stop-opacity=".85"/>
       <stop offset="100%" stop-color="${f.hex}" stop-opacity="0"/></radialGradient></defs>
-      <circle cx="50" cy="${cy}" r="${r * 2.1}" fill="url(#br${uid})" class="halo"/>`;
+      <circle cx="50" cy="${cy}" r="${r * 2}" fill="url(#br${uid})" class="halo"/>`;
   }
   s += petalosSVG(f, 50, cy, r);
   if (f.nectar) {
@@ -826,9 +877,8 @@ function svgPlanta(f, prog, opt) {
 }
 
 /** Miniatura para fichas de inventario y herbario. */
-function svgMini(f, tam) {
-  const t = tam || 34;
-  return `<span style="display:block;width:${t}px;height:${t}px">${svgPlanta(f, 1, { sombra:false })}</span>`;
+function svgMini(f) {
+  return svgPlanta(f, 1, { sombra: false, vista: 'flor' });
 }
 /** Icono de semilla teñido con el color que dará. */
 function svgSemilla(f) {
@@ -1095,12 +1145,19 @@ const CLIENTES = [
 ];
 
 /* ---------- 5.7 Logros ---------- */
+const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+const quedanDias = n => (n === 1 ? 'Queda 1 día' : `Quedan ${n} días`);
+/** «Cosecha 1 flores.» → «Cosecha 1 flor.» */
+const SINGULAR = [['flores luminiscentes', 'flor luminiscente'], ['flores', 'flor'], ['semillas', 'semilla'], ['cruces', 'cruce'],
+  ['especies', 'especie'], ['mutaciones', 'mutación'], ['cultivares secretos', 'cultivar secreto'], ['clientes especiales', 'cliente especial'],
+  ['misiones', 'misión'], ['mejoras', 'mejora'], ['personas contratadas', 'persona contratada'], ['decoraciones', 'decoración']];
+const enUno = (txt, n) => (n === 1 ? SINGULAR.reduce((t, [a, b]) => t.replace('1 ' + a, '1 ' + b), txt) : txt);
 function familiaLogros(base, emo, tit, desc, stat, metas) {
   const rom = ['I','II','III','IV','V','VI','VII','VIII'];
   return metas.map((m, i) => ({
     id: base + (i + 1), emo,
     nombre: tit + ' ' + rom[i],
-    desc: desc.replace('{n}', num(m)),
+    desc: enUno(desc.replace('{n}', num(m)), m),
     cond: e => (e.stats[stat] || 0) >= m,
     prog: e => lim((e.stats[stat] || 0) / m, 0, 1),
     oro: Math.round(120 * Math.pow(4.2, i)),
@@ -1196,7 +1253,7 @@ const MISIONES_FIJAS = (() => {
   defs.forEach(([stat, emo, nom, txt, metas]) => metas.forEach((m, i) => {
     out.push({
       id: stat + '_f' + i, tipo:'permanente', emo, stat, meta:m,
-      nombre: nom + ' ' + (i + 1), desc: txt(m),
+      nombre: nom + ' ' + (i + 1), desc: enUno(txt(m), m),
       oro: Math.round(400 * Math.pow(3.4, i)), xp: Math.round(40 * Math.pow(2.1, i)),
       polen: i >= 4 ? Math.floor((i - 3) * 1.5) : 0,
     });
@@ -2117,6 +2174,22 @@ function semillaParaResiembra(cod, parcela) {
   return abundante ? abundante.cod : null;
 }
 
+/** Una pizca de polen dorado y la planta florece al tiro. */
+const COSTO_FLORECER = 1;
+function florecer(idx) {
+  const p = E.parcelas[idx];
+  if (!p || !p.planta || p.planta.prog >= 1) return;
+  if (E.polen < COSTO_FLORECER) { aviso('✨', 'Sin polen dorado', 'Se gana con misiones de la semana y a veces al cosechar flores raras.', 'malo'); sonido('no'); return; }
+  E.polen -= COSTO_FLORECER;
+  p.planta.prog = 1; p.planta.salud = 100; p.planta.avisado = true;
+  p.plaga = 0; p.agua = Math.max(p.agua, 60);
+  sumar('florecidas');
+  sonido('descubrir');
+  chispasEn(idx, '#e6b23c');
+  log(`El polen dorado hizo florecer <b>${fenEn(p.planta.cod, p).nombre}</b>.`, 'cosecha');
+  tocar(); pintarTop(); refrescarParcelas(); pintarDetalle();
+}
+
 function regar(idx, silencio) {
   const p = E.parcelas[idx];
   if (!p || !p.abierta) return false;
@@ -2124,7 +2197,7 @@ function regar(idx, silencio) {
   p.agua = 100;
   if (p.planta) p.planta.mimos++;
   sumar('regadas');
-  if (!silencio) { sonido('agua'); gotasEn(idx); }
+  if (!silencio) { sonido('agua'); mojar([idx]); }
   tocar();
   return true;
 }
@@ -2143,8 +2216,9 @@ function despejarAMano() {
   pintarTodo();
 }
 function regarTodo() {
-  let n = 0;
-  E.parcelas.forEach(p => { if (p.abierta && p.agua < 99) { if (regar(p.i, true)) n++; } });
+  const mojadas = E.parcelas.filter(p => p.abierta && p.agua < 99 && regar(p.i, true)).map(p => p.i);
+  const n = mojadas.length;
+  mojar(mojadas);
   if (n) { sonido('agua'); log(`Regaste <b>${n}</b> parcela${n > 1 ? 's' : ''}.`); pintarParcelas(); }
   else aviso('💧', 'Todo regado', 'Ninguna parcela lo necesitaba.');
 }
@@ -2195,8 +2269,8 @@ function cosechar(idx, silencio) {
   p.plaga = 0;
   if (!silencio) {
     sonido('cosechar');
-    flotar(`+${xp} XP`, '#6f9d63', idx);
-    chispasEn(idx, f.hex);
+    flotar(`+${xp} XP`, '#4f7d45', idx);
+    volarFlor(idx, f);
     log(`Cosechaste <b>${f.nombre}</b> (${rarezaPorId(f.rareza).nombre}).`, 'cosecha');
   }
   // Resiembra automática (se puede apagar; hay quien prefiere elegir a mano)
@@ -2222,7 +2296,12 @@ function avisarAlmacenLleno(perdidas) {
 }
 function cosecharTodo() {
   let n = 0;
-  E.parcelas.forEach(p => { if (p.planta && p.planta.prog >= 1) { if (cosechar(p.i, true)) n++; } });
+  E.parcelas.forEach(p => {
+    if (!p.planta || p.planta.prog < 1) return;
+    const f = fenEn(p.planta.cod, p);
+    if (n < 9) volarFlor(p.i, f, n * 70);
+    if (cosechar(p.i, true)) n++;
+  });
   if (n) { sonido('cosechar'); log(`Cosechaste <b>${n}</b> flores de una vez.`, 'cosecha'); confetiChico(); }
   else aviso('🧺', 'Nada maduro', 'Todavía no hay flores listas.');
   pintarTodo();
@@ -3076,14 +3155,14 @@ function aviso(emo, titulo, sub, clase) {
   const cont = $('#avisos');
   const el = document.createElement('div');
   el.className = 'aviso ' + (clase || '');
-  el.innerHTML = `<span class="aviso-emo">${emo}</span>
-    <span class="aviso-txt"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</span>`;
+  el.innerHTML = conIconos(`<span class="aviso-emo">${emo}</span>
+    <span class="aviso-txt"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</span>`);
   cont.appendChild(el);
-  if (cont.children.length > 5) cont.firstElementChild.remove();
+  while (cont.children.length > (esMovil() ? 2 : 4)) cont.firstElementChild.remove();
   setTimeout(() => {
     el.classList.add('saliendo');
     setTimeout(() => el.remove(), 420);
-  }, clase === 'logro' ? 6200 : 4600);
+  }, clase === 'logro' ? 4600 : 3400);
   el.onclick = () => el.remove();
 }
 
@@ -3092,7 +3171,7 @@ function flotar(txt, color, idxParcela) {
   const cont = $('#flotantes');
   const el = document.createElement('div');
   el.className = 'flota';
-  el.textContent = txt;
+  el.innerHTML = conIconos(txt);
   el.style.color = color || 'var(--tinta)';
   let x = window.innerWidth / 2, y = window.innerHeight / 2;
   if (idxParcela !== undefined && idxParcela !== null) {
@@ -3126,14 +3205,6 @@ function chispasEn(idxParcela, color) {
     setTimeout(() => s.remove(), 1100);
   }
 }
-function gotasEn(idx) {
-  if (window.__silencio || !E.ajustes.particulas) return;
-  const p = $(`[data-parcela="${idx}"]`);
-  if (!p) return;
-  p.classList.add('humeda');
-  chispasEn(idx, '#9ecbe8');
-  setTimeout(() => p.classList.remove('humeda'), 2400);
-}
 function confeti(n) {
   if (window.__silencio || !E.ajustes.particulas) return;
   const cont = $('#flotantes');
@@ -3156,7 +3227,7 @@ const confetiChico = () => confeti(18);
 function modal(html, ancho) {
   const f = $('#modalFondo'), m = $('#modal');
   m.className = 'modal vidrio' + (ancho ? ' ancho' : '');
-  m.innerHTML = `<button class="modal-cerrar" data-cerrar>✕</button>` + html;
+  m.innerHTML = `<button class="modal-cerrar" data-cerrar aria-label="Cerrar">${ico('cerrar')}</button>` + conIconos(html);
   f.classList.add('abierto');
   m.scrollTop = 0;
   return m;
@@ -3186,93 +3257,97 @@ function mostrarTip(el) {
 }
 const ocultarTip = () => tip.classList.remove('ver');
 
-/* ---------- Barra superior ---------- */
+/* ---------- Encabezado y faena ---------- */
+const poner = (sel2, txt) => { const el = $(sel2); if (el && el.textContent !== String(txt)) el.textContent = txt; };
+const ponerHTML = (sel2, html) => { const el = $(sel2); if (el && el._html !== html) { el._html = html; el.innerHTML = html; } return el; };
 function pintarTop() {
   if (!E) return;
   ponerNum('#valOro', Math.floor(E.oro));
   ponerNum('#valGema', Math.floor(E.polen));
-  ponerNum('#valCiencia', Math.floor(E.ciencia));
-  const chipEsp = $('#statEspora');
-  if (chipEsp) {
-    chipEsp.style.display = (E.esporas || E.trasplantes) ? '' : 'none';
-    ponerNum('#valEspora', E.esporas || 0);
-  }
-  $('#valNivel').textContent = E.nivel;
-  const nec = xpNecesaria(E.nivel);
-  $('#barraXP').style.width = lim(E.xp / nec * 100, 0, 100) + '%';
-  $('#txtXP').textContent = Math.floor(E.xp) + '/' + nec;
-  const est = ESTACIONES[E.mundo.estacion];
-  $('#chipEstacion').innerHTML = `<span>${est.emo}</span><b>${est.nombre}</b>`;
-  $('#chipDia').innerHTML = `<span>📅</span><b>Día ${E.mundo.dia}</b>`;
-  const cli = CLIMAS[E.mundo.clima];
-  $('#chipClima').innerHTML = `<span>${cli.emo}</span><b>${cli.nombre}</b>`;
-  $('#chipHora').innerHTML = `<span>${esNoche() ? '🌙' : '🕐'}</span><b>${horaTexto()}</b>`;
-  const b = bonos();
-  $('#datoTemp').textContent = cli.nombre;
-  $('#datoRiego').textContent = tieneInv('aut2') ? 'Aspersores' : tieneInv('aut1') ? 'Goteo' :
-    E.empleados.some(e => e.rol === 'jardinero') ? 'Jardinero' : 'Manual';
-  $('#datoSuelo').textContent = tieneInv('bot4') ? 'Hidroponía' : tieneInv('bot2') ? 'Aireado' : tieneInv('bot1') ? 'Compost' : 'Tierra simple';
-  $('#datoLuz').textContent = tieneDeco('lampara') ? 'Artificial' : tieneInv('inf5') ? 'Domo' : 'Natural';
-  $('#datoVel').textContent = '×' + b.crec.toFixed(2);
+  $('#statEspora').hidden = !(E.esporas || E.trasplantes);
+  ponerNum('#valEspora', E.esporas || 0);
+  poner('#valNivel', E.nivel);
+  const xp = Math.round(lim(E.xp / xpNecesaria(E.nivel) * 100, 0, 100)), anillo = $('#anilloNivel');
+  if (anillo._xp !== xp) { anillo._xp = xp; anillo.style.setProperty('--p', xp); }
+  poner('#subTop', `Día ${E.mundo.dia} · ${ESTACIONES[E.mundo.estacion].nombre}`);
   const ocu = ocupado(), cap = capacidad();
-  $('#capacidadTxt').textContent = `Almacén ${ocu}/${cap}`;
+  poner('#capacidadTxt', `Almacén ${ocu}/${cap}`);
   const barra = $('#capacidadBarra');
-  barra.style.width = lim(ocu / cap * 100, 0, 100) + '%';
+  barra.style.width = Math.round(lim(ocu / cap * 100, 0, 100)) + '%';
   barra.classList.toggle('lleno', ocu >= cap);
-  // El botón de despejar se enciende cuando el almacén empieza a apretar.
-  const bd = $('#btnDespejar');
-  if (bd) {
-    const apreta = ocu >= cap * 0.85;
-    bd.classList.toggle('btn-oro', apreta);
-    bd.classList.toggle('btn-suave', !apreta);
-    bd.classList.toggle('urgente', apreta);
-    bd.innerHTML = apreta ? `📦 Despejar · ${ocu}/${cap}` : '📦 Despejar';
-  }
-  $('#subInvernadero').textContent = subtituloInvernadero();
-  const bc = $('#btnCrisis');
-  if (bc) bc.style.display = E.crisis ? '' : 'none';
-  $('#btnAmpliar').innerHTML = parcelasAbiertas() >= JUEGO.parcelasMax
-    ? '🏡 Completo' : `＋ Ampliar · ${monedas(costoParcela())} 🪙`;
-  $('#btnAmpliar').disabled = parcelasAbiertas() >= JUEGO.parcelasMax;
+  if (vistaActual === 'invernadero') pintarFaena(ocu, cap);
   marcarAvisosNav();
+}
+
+/** El chip del clima y los botones de trabajo. Uno solo manda, según lo que haga falta. */
+let faenaPrincipal = '';
+function pintarFaena(ocu, cap) {
+  const cli = CLIMAS[E.mundo.clima];
+  ponerHTML('#chipClima', `${ico(esNoche() ? 'luna' : icoDeEmoji(cli.emo) || 'sol')}<b>${cli.nombre}</b><small>${Math.floor(horaDelDia())} h</small>`);
+  const bc = $('#btnCrisis');
+  bc.hidden = !E.crisis;
+  if (E.crisis) ponerHTML('#btnCrisis', ico('alerta') + '<b>Hay que decidir</b>');
+
+  const abiertas = E.parcelas.filter(p => p.abierta);
+  const listas = abiertas.filter(p => p.planta && p.planta.prog >= 1).length;
+  const sed = abiertas.filter(p => p.planta && p.agua < 55).length;
+  const libres = abiertas.filter(p => !p.planta).length;
+  const creciendo = abiertas.filter(p => p.planta && p.planta.prog < 1);
+  const boton = (i, txt, n) => `${ico(i)}<span>${txt}</span>${n ? `<b>${n}</b>` : ''}`;
+  let clase = 'quieto', html;
+  if (listas) { faenaPrincipal = 'cosechar'; clase = 'oro'; html = boton('canasto', 'Cosechar', listas); }
+  else if (libres && E.semillas.length) { faenaPrincipal = 'sembrar'; clase = 'verde'; html = boton('semilla', 'Sembrar', libres); }
+  else if (creciendo.length) {
+    faenaPrincipal = 'esperar';
+    html = boton('reloj', 'Próxima en ' + tiempoMini(Math.min(...creciendo.map(faltaParcela))));
+  } else { faenaPrincipal = 'comprar'; clase = 'verde'; html = boton('mercado', 'Comprar semillas'); }
+  const bp = ponerHTML('#btnPrincipal', html);
+  if (bp._clase !== clase) { bp._clase = clase; bp.className = 'btn-faena principal ' + clase; }
+  const br = ponerHTML('#btnRegarTodo', boton('regadera', 'Regar', sed));
+  br.classList.toggle('apura', sed > 0);
+  const bd = $('#btnDespejar'), apreta = ocu >= cap * 0.85;
+  bd.hidden = !apreta;
+  if (apreta) ponerHTML('#btnDespejar', boton('caja', 'Despejar'));
+
+  const siembra = sel && sel.tipo === 'semilla' && sel.sembrar && E.semillas.find(x => x.cod === sel.cod);
+  $('#faena').hidden = !!siembra;
+  $('#barraSembrar').hidden = !siembra;
+  if (siembra) {
+    const f = fen(sel.cod), conocida = !!E.herbario[f.especie] || tieneInv('gen1');
+    ponerHTML('#barraSembrar', `<span class="sembrar-dibujo">${svgSemilla(f)}</span>
+      <span class="sembrar-txt"><b>${conocida ? f.nombre : 'Semilla misteriosa'}</b><small>Toca una parcela libre · quedan ${siembra.n}</small></span>
+      <button class="btn btn-suave" data-dejar-sembrar>Listo</button>`);
+  }
 }
 function ponerNum(sel2, v) {
   const el = $(sel2);
   const txt = num(v);
   if (el.textContent !== txt) {
     el.textContent = txt;
-    const p = el.closest('.stat');
-    if (p) { p.classList.remove('pulso'); void p.offsetWidth; p.classList.add('pulso'); }
+    const p = el.closest('.chip-dinero');
+    if (p && !document.hidden && Date.now() - (p._t || 0) > 900) { p._t = Date.now(); p.classList.remove('pulso'); void p.offsetWidth; p.classList.add('pulso'); }
   }
 }
-function subtituloInvernadero() {
-  const maduras = E.parcelas.filter(p => p.planta && p.planta.prog >= 1).length;
-  const secas = E.parcelas.filter(p => p.abierta && p.agua < 22).length;
-  const plagas = E.parcelas.filter(p => p.plaga).length;
-  const partes = [];
-  if (maduras) partes.push(`${maduras} lista${maduras > 1 ? 's' : ''} para cosechar`);
-  if (secas) partes.push(`${secas} sin agua`);
-  if (plagas) partes.push(`${plagas} con plaga`);
-  if (!partes.length) {
-    const libres = E.parcelas.filter(p => p.abierta && !p.planta).length;
-    return libres ? `${libres} parcela${libres > 1 ? 's' : ''} libre${libres > 1 ? 's' : ''}` : 'Todo en orden, todo creciendo';
-  }
-  return partes.join(' · ');
-}
+let marcadoAvisos = 0;
 function marcarAvisosNav() {
+  if (Date.now() - marcadoAvisos < 900) return;   // recorre misiones e investigación: basta con una vez por segundo
+  marcadoAvisos = Date.now();
   const hayMision = [...E.misiones.diarias, ...E.misiones.semanales, ...misionesPermanentesActivas()]
     .some(m => !m.cobrada && !E.misiones.perm[m.id] && progresoMision(m) >= 1);
   const hayInv = INVESTIGACION.some(n => !tieneInv(n.id) && n.req.every(r => tieneInv(r)) && E.oro >= n.oro && E.ciencia >= n.ci);
-  $$('#navVistas .nav-btn').forEach(b => {
-    const v = b.dataset.vista;
-    const debe = (v === 'misiones' && hayMision) || (v === 'investigacion' && hayInv) ||
-      (v === 'mercado' && !!E.cliente) || (v === 'invernadero' && !!E.crisis) ||
-      (v === 'juntos' && correoParaMi().length > 0);
+  avisosVista = {
+    misiones: hayMision, investigacion: hayInv, mercado: !!E.cliente, invernadero: !!E.crisis, juntos: correoParaMi().length > 0,
+  };
+  const punto = (b, debe) => {
     let p = $('.punto', b);
     if (debe && !p) { p = document.createElement('i'); p.className = 'punto'; b.appendChild(p); }
     else if (!debe && p) p.remove();
-  });
+  };
+  $$('#navVistas .nav-btn').forEach(b => punto(b, avisosVista[b.dataset.vista]));
+  $$('#navMovil button').forEach(b => punto(b, b.dataset.hoja === 'mas'
+    ? MAS_PARTES.some(([v]) => avisosVista[v]) : avisosVista[b.dataset.ir]));
 }
+let avisosVista = {};
 
 /* ---------- Inventario (panel izquierdo) ---------- */
 function pintarInventario() {
@@ -3283,7 +3358,7 @@ function pintarInventario() {
   if (tabInv === 'semillas') html = listaSemillas(busca, orden);
   else if (tabInv === 'plantas') html = listaFlores(busca, orden);
   else html = listaColeccion(busca, orden);
-  c.innerHTML = html;
+  c.innerHTML = conIconos(html);
 }
 /* Con el almacén ampliado puede haber cientos de montones distintos y cada
    ficha lleva su SVG: se pintan los primeros y se avisa del resto. */
@@ -3316,7 +3391,7 @@ function listaSemillas(busca, orden) {
       data-sem="${s.cod}">
       <span class="ficha-mini">${svgSemilla(f)}</span>
       <span class="ficha-txt">
-        <span class="ficha-nom">${nueva ? '❓ Semilla misteriosa' : f.nombre}</span>
+        <span class="ficha-nom">${nueva ? 'Semilla misteriosa' : f.nombre}</span>
         <span class="ficha-sub">${nueva ? 'Aún no sabes qué dará' : rarezaPorId(f.rareza).nombre + ' · ' + COLORES[f.color].nombre}</span>
       </span>
       <span class="ficha-cant">×${s.n}</span>
@@ -3334,7 +3409,7 @@ function listaFlores(busca, orden) {
       data-flor="${s.cod}">
       <span class="ficha-mini">${svgMini(f)}</span>
       <span class="ficha-txt">
-        <span class="ficha-nom">${f.emo} ${f.nombre}</span>
+        <span class="ficha-nom">${f.nombre}</span>
         <span class="ficha-sub">${rarezaPorId(f.rareza).nombre} · ${monedas(precioVenta(f, 1))} 🪙</span>
       </span>
       <span class="ficha-cant">×${s.n}</span>
@@ -3355,103 +3430,59 @@ function listaColeccion(busca, orden) {
   return recorte(arr, arr.slice(0, INV_MAX_FICHAS).map(({ id, f, h }) => `<div class="ficha rar-${f.rareza}" data-esp="${id}">
       <span class="ficha-mini">${svgMini(f)}</span>
       <span class="ficha-txt">
-        <span class="ficha-nom">${f.emo} ${f.nombre}</span>
+        <span class="ficha-nom">${f.nombre}</span>
         <span class="ficha-sub">${rarezaPorId(f.rareza).nombre} · cultivada ${h.veces}×</span>
       </span>
     </div>`).join(''));
 }
 const vacio = (emo, txt) => `<div class="vacio"><span class="vacio-emo">${emo}</span>${txt}</div>`;
 
-/* ---------- Parcelas ---------- */
-function pintarParcelas() {
-  const cont = $('#parcelas');
-  const abiertas = E.parcelas.filter(p => p.abierta).length;
-  const mostrar = Math.min(JUEGO.parcelasMax, abiertas + 1);
-  let html = '';
-  for (let i = 0; i < mostrar; i++) {
-    const p = E.parcelas[i];
-    html += p.abierta ? htmlParcela(p) :
-      `<div class="parcela bloqueada" data-abrir="${i}">
-        <span class="candado">🔒<small style="display:block;font-size:.6rem;margin-top:4px">${monedas(costoParcela())} 🪙</small></span>
-      </div>`;
-    cacheParcela[i] = null;
-  }
-  cont.innerHTML = html;
-  refrescarParcelas(true);
-  pintarDeco();
-}
-function htmlParcela(p) {
-  const bio = BIOMAS[biomaDeParcela(p)];
-  return `<div class="parcela bio-${bio.id}" data-parcela="${p.i}">
-    ${bio.id !== 'patio' ? `<span class="marca-bioma" title="${bio.nombre}">${bio.emo}</span>` : ''}
-    <div class="tierra-humeda"></div>
-    <div class="capa-planta"></div>
-    <div class="etiqueta"></div>
-    <span class="gota-agua"></span>
-    <span class="insignia-plaga" style="display:none">🐛</span>
-    <div class="barra-crec"><i></i></div>
-  </div>`;
-}
-/** Actualiza sin reconstruir: solo cambia lo que se movió. */
-function refrescarParcelas(forzar) {
-  E.parcelas.forEach(p => {
-    if (!p.abierta) return;
-    const el = $(`[data-parcela="${p.i}"]`);
-    if (!el) return;
-    const pl = p.planta;
-    const cod = pl ? pl.cod : null;
-    const etapa = pl ? etapaDe(pl.prog) : -1;
-    const c = cacheParcela[p.i] || {};
-    const cambio = forzar || c.cod !== cod || c.etapa !== etapa;
-    if (cambio) {
-      const capa = $('.capa-planta', el);
-      const eti = $('.etiqueta', el);
-      if (pl) {
-        const f = fenEn(cod, p);
-        capa.innerHTML = (f.brillo && etapa === 4 ? '<div class="brillo-planta"></div>' : '') +
-          svgPlanta(f, pl.prog, { id: 'p' + p.i });
-        eti.innerHTML = `<span class="eti-rareza" style="background:${rarezaPorId(f.rareza).color}">${rarezaPorId(f.rareza).nombre}</span>`;
-      } else { capa.innerHTML = ''; eti.innerHTML = ''; }
-      cacheParcela[p.i] = { cod, etapa };
-    }
-    // Progreso, agua y estados
-    const barra = $('.barra-crec i', el);
-    if (pl) {
-      barra.style.width = (pl.prog * 100).toFixed(1) + '%';
-      barra.classList.toggle('madura', pl.prog >= 1);
-      $('.barra-crec', el).style.display = '';
-    } else {
-      $('.barra-crec', el).style.display = 'none';
-    }
-    const gota = $('.gota-agua', el);
-    gota.textContent = p.agua < 22 ? '🥵' : p.agua < 55 ? '💧' : '';
-    gota.style.opacity = p.agua < 55 ? '1' : '0';
-    $('.insignia-plaga', el).style.display = p.plaga ? '' : 'none';
-    el.classList.toggle('seca', p.agua < 22);
-    el.classList.toggle('lista', !!pl && pl.prog >= 1);
-    el.classList.toggle('sel', !!sel && sel.tipo === 'parcela' && sel.idx === p.i);
-  });
-}
-function pintarDeco() {
-  const c = $('#decoEstante');
-  if (!E.deco.length) { c.innerHTML = ''; return; }
-  c.innerHTML = E.deco.map((id, i) => {
-    const d = decoPorId(id);
-    if (!d) return '';
-    return `<span class="deco-pieza" style="animation-delay:${i * .35}s" data-tip="<b>${d.nombre}</b><br>${d.desc}">${d.emo}</span>`;
-  }).join('');
-}
-
 /* ---------- Panel derecho: detalle ---------- */
+let firmaDetalle = '', masInfoAbierta = false;
 function pintarDetalle() {
   const c = $('#cuerpoDetalle');
-  if (!sel) { c.innerHTML = detalleResumen(); return; }
-  if (sel.tipo === 'parcela') c.innerHTML = detalleParcela(sel.idx);
-  else if (sel.tipo === 'semilla') c.innerHTML = detalleSemilla(sel.cod);
-  else if (sel.tipo === 'flor') c.innerHTML = detalleFlor(sel.cod);
-  else if (sel.tipo === 'especie') c.innerHTML = detalleEspecie(sel.id);
-  else c.innerHTML = detalleResumen();
+  const html = !sel ? detalleResumen()
+    : sel.tipo === 'parcela' ? detalleParcela(sel.idx)
+    : sel.tipo === 'semilla' ? detalleSemilla(sel.cod)
+    : sel.tipo === 'flor' ? detalleFlor(sel.cod)
+    : sel.tipo === 'especie' ? detalleEspecie(sel.id) : detalleResumen();
+  c.innerHTML = conIconos(html);
+  firmaDetalle = sel && sel.tipo === 'parcela' ? firmaDeParcela(sel.idx) : '';
 }
+const firmaDeParcela = idx => {
+  const p = E.parcelas[idx], pl = p && p.planta;
+  return [idx, pl ? pl.cod : '', pl ? etapaDe(pl.prog) + (pl.prog >= 1 ? '!' : '') : '', p && p.plaga, p && p.agua > 98, E.polen >= COSTO_FLORECER, p && p.bioma].join('|');
+};
+/* La ficha abierta cambia de a poco: se tocan solo los números. Rehacerla entera
+   varias veces por segundo se comía los toques en los botones. */
+function refrescarDetalle() {
+  if (!sel || sel.tipo !== 'parcela' || !E.parcelas[sel.idx]) return;
+  if (firmaDeParcela(sel.idx) !== firmaDetalle) { pintarDetalle(); return; }
+  const p = E.parcelas[sel.idx], pl = p.planta, c = $('#cuerpoDetalle');
+  const med = (id, v, txt) => {
+    const el = $(`[data-med="${id}"]`, c);
+    if (!el) return;
+    $('i', el).style.width = v + '%';
+    const b = $('b', el); if (b.textContent !== txt) b.textContent = txt;
+  };
+  med('agua', Math.round(p.agua), Math.round(p.agua) + '%');
+  if (pl) {
+    med('prog', Math.round(pl.prog * 100), pl.prog >= 1 ? 'lista' : tiempoMini(faltaParcela(p)));
+    med('salud', Math.round(pl.salud), Math.round(pl.salud) + '%');
+  }
+}
+/** Cabeza común de las fichas: el dibujo grande, el nombre y sus pastillas. */
+function fichaCabeza(dibujo, nombre, sub, color, pastillas) {
+  return `<div class="fic-cabeza" style="--rar:${color || 'var(--salvia)'}">
+    <div class="fic-dibujo">${dibujo}</div>
+    <div class="fic-datos"><h3>${nombre}</h3><p>${sub}</p><div class="fic-pastillas">${pastillas || ''}</div></div>
+  </div>`;
+}
+const pastillaRareza = f => `<span class="pastilla rar" style="--rar:${rarezaPorId(f.rareza).color}">${rarezaPorId(f.rareza).nombre}</span>`;
+const medidor = (id, icono, nombre, v, txt) => `<div class="fic-med ${id}" data-med="${id}">${ico(icono)}<span>${nombre}</span>
+  <b>${txt}</b><div class="fic-barra"><i style="width:${v}%"></i></div></div>`;
+const masInfo = (titulo, cuerpo) => `<details class="mas-info" ${masInfoAbierta ? 'open' : ''}><summary>${titulo}</summary>${cuerpo}</details>`;
+
 function detalleResumen() {
   const b = bonos();
   const ev = eventoActivo();
@@ -3463,12 +3494,12 @@ function detalleResumen() {
     </div>
     ${ev ? `<div class="tarjeta" style="margin-bottom:10px;border-left:4px solid var(--lavanda)">
       <div class="tarjeta-tit">${ev.emo} ${ev.nombre}</div>
-      <div class="tarjeta-sub">${ev.txt}<br><small>Quedan ${E.evento.quedan} día(s).</small></div></div>` : ''}
+      <div class="tarjeta-sub">${ev.txt}<br><small>${quedanDias(E.evento.quedan)}.</small></div></div>` : ''}
     ${E.cliente ? tarjetaCliente() : ''}
     <div class="det-seccion"><h4>Resumen</h4>
       <div class="det-fila"><span>Herbario</span><b>${total}/${ESPECIES_TOTAL} (${(total / ESPECIES_TOTAL * 100).toFixed(1)}%)</b></div>
       <div class="det-fila"><span>Parcelas</span><b>${parcelasAbiertas()}/${JUEGO.parcelasMax}</b></div>
-      <div class="det-fila"><span>Equipo</span><b>${E.empleados.length} persona(s)</b></div>
+      <div class="det-fila"><span>Equipo</span><b>${plural(E.empleados.length, 'persona', 'personas')}</b></div>
       <div class="det-fila"><span>Cosechas</span><b>${num(E.stats.cosechas || 0)}</b></div>
       <div class="det-fila"><span>Cruces</span><b>${num(E.stats.cruces || 0)}</b></div>
     </div>
@@ -3478,12 +3509,6 @@ function detalleResumen() {
       <div class="det-fila"><span>Mutación</span><b>×${b.mut.toFixed(2)}</b></div>
       <div class="det-fila"><span>Gasto de agua</span><b>×${b.agua.toFixed(2)}</b></div>
       <div class="det-fila"><span>Riesgo de plaga</span><b>×${b.plaga.toFixed(2)}</b></div>
-    </div>
-    <div class="det-seccion"><h4>Atajos</h4>
-      <div class="det-botones dos">
-        <button class="btn btn-suave btn-mini" data-ir="laboratorio">🧬 Laboratorio</button>
-        <button class="btn btn-suave btn-mini" data-ir="mercado">🛒 Mercado</button>
-      </div>
     </div>
     <p class="tarjeta-sub" style="margin-top:14px;text-align:center">Toca una parcela, una semilla o una flor para ver su ficha.</p>`;
 }
@@ -3498,92 +3523,70 @@ function tarjetaCliente() {
 function detalleParcela(idx) {
   const p = E.parcelas[idx];
   if (!p) return detalleResumen();
+  const bio = BIOMAS[biomaDeParcela(p)];
+  const agua = medidor('agua', 'gota', 'Agua', Math.round(p.agua), Math.round(p.agua) + '%');
   if (!p.planta) {
-    const semillas = E.semillas.length;
-    return `<div class="det-cabecera">
-        <div class="det-lienzo" style="font-size:3rem;display:grid;place-items:center">🕳️</div>
-        <div class="det-nom">Parcela ${idx + 1}</div>
-        <div class="det-cien">Vacía y esperando</div>
-      </div>
-      <div class="det-seccion"><h4>Estado</h4>
-        <div class="det-fila"><span>Agua</span><b>${Math.round(p.agua)}%</b></div>
-        <div class="barra agua"><i style="width:${p.agua}%"></i></div>
-      </div>
+    return fichaCabeza(ico('patio'), 'Parcela ' + (idx + 1), 'Libre, con la tierra lista', '',
+        `<span class="pastilla">${ico(bio.id)} ${bio.nombre}</span>`) + `
+      <div class="fic-meds">${agua}</div>
       <div class="det-botones">
-        <button class="btn btn-verde" data-sembrar="${idx}">🌱 Plantar aquí</button>
-        <button class="btn btn-suave" data-regar="${idx}">💧 Regar</button>
-        <button class="btn btn-suave btn-mini" data-bioma="${idx}">${BIOMAS[biomaDeParcela(p)].emo} Clima: ${BIOMAS[biomaDeParcela(p)].nombre}</button>
+        <button class="btn btn-verde grande" data-sembrar="${idx}">${ico('semilla')} Sembrar aquí</button>
+        <div class="det-botones dos">
+          <button class="btn btn-suave" data-regar="${idx}" ${p.agua > 98 ? 'disabled' : ''}>${ico('gota')} Regar</button>
+          <button class="btn btn-suave" data-bioma="${idx}">${ico(bio.id)} Cambiar clima</button>
+        </div>
       </div>
-      <p class="tarjeta-sub" style="margin-top:12px">${semillas ? 'Elige una semilla del almacén.' : 'No tienes semillas: compra en el mercado.'}</p>`;
+      <p class="tarjeta-sub al-centro">${E.semillas.length ? '' : 'No te quedan semillas: compra en el mercado o cosecha una flor.'}</p>`;
   }
-  const pl = p.planta;
-  const f = fenEn(pl.cod, p);
-  const et = ETAPAS[etapaDe(pl.prog)];
-  const dur = duracionCrec(f);
-  const b = bonos();
-  const vel = b.crec * (f.vigor ? 1.35 : 1) * (p.agua <= 1 ? 0.12 : p.agua < 22 ? 0.55 : 1) * (p.plaga ? 0.5 : 1) * (0.55 + pl.salud / 220);
-  const falta = pl.prog >= 1 ? 0 : (1 - pl.prog) * dur / Math.max(0.01, vel);
-  return `<div class="det-cabecera">
-      <div class="det-lienzo">${svgPlanta(f, pl.prog, { sombra: false, id: 'det' })}</div>
-      <div class="det-nom">${f.emo} ${f.nombre}</div>
-      <div class="det-cien">${f.cientifico}</div>
-      <div style="margin-top:7px"><span class="pastilla" style="background:${rarezaPorId(f.rareza).color}33;color:${rarezaPorId(f.rareza).color}">${rarezaPorId(f.rareza).nombre}</span></div>
+  const pl = p.planta, f = fenEn(pl.cod, p), lista = pl.prog >= 1;
+  return fichaCabeza(svgPlanta(f, pl.prog, { sombra: false, id: 'det', vista: vistaFicha(f, pl.prog) }), f.nombre,
+      lista ? 'En flor, lista para cosechar' : ETAPAS[etapaDe(pl.prog)].nombre + ' · ' + f.cientifico, rarezaPorId(f.rareza).color,
+      pastillaRareza(f) + `<span class="pastilla">${ico(bio.id)} ${bio.nombre}</span>`) + `
+    <div class="fic-meds">
+      ${medidor('prog', 'brote', 'Crecimiento', Math.round(pl.prog * 100), lista ? 'lista' : tiempoMini(faltaParcela(p)))}
+      ${agua}
+      ${medidor('salud', 'corazon', 'Salud', Math.round(pl.salud), Math.round(pl.salud) + '%')}
     </div>
-    <div class="det-seccion"><h4>Crecimiento</h4>
-      <div class="det-fila"><span>${et.nombre}</span><b>${(pl.prog * 100).toFixed(1)}%</b></div>
-      <div class="barra ${pl.prog >= 1 ? 'oro' : ''} ${pl.prog < 1 ? 'animada' : ''}"><i style="width:${pl.prog * 100}%"></i></div>
-      <div class="det-fila"><span>Falta</span><b>${pl.prog >= 1 ? '¡lista!' : tiempoCorto(falta)}</b></div>
-      <div class="det-fila"><span>Agua</span><b>${Math.round(p.agua)}%</b></div>
-      <div class="barra agua"><i style="width:${p.agua}%"></i></div>
-      <div class="det-fila"><span>Salud</span><b>${Math.round(pl.salud)}%</b></div>
-      <div class="barra"><i style="width:${pl.salud}%"></i></div>
-      ${p.plaga ? '<div class="det-fila"><span>⚠️ Plaga</span><b style="color:#b06a6a">activa</b></div>' : ''}
+    ${p.plaga ? `<div class="aviso-ficha">${ico('oruga')} Tiene una plaga: crece a la mitad y pierde salud.</div>` : ''}
+    <div class="det-botones">
+      ${lista ? `<button class="btn btn-oro grande" data-cosechar="${idx}">${ico('canasto')} Cosechar</button>` : ''}
+      ${p.plaga ? `<button class="btn btn-rojo grande" data-curar="${idx}">${ico('escoba')} Quitar la plaga</button>` : ''}
+      <div class="det-botones dos">
+        <button class="btn ${lista ? 'btn-suave' : 'btn-agua'}" data-regar="${idx}" ${p.agua > 98 ? 'disabled' : ''}>${ico('gota')} Regar</button>
+        ${lista ? `<button class="btn btn-suave" data-bioma="${idx}">${ico(bio.id)} Clima</button>`
+          : `<button class="btn btn-polen" data-florecer="${idx}" ${E.polen >= COSTO_FLORECER ? '' : 'disabled'}>${ico('polen')} Florecer · ${COSTO_FLORECER}</button>`}
+      </div>
+      <div class="det-botones tres">
+        <button class="btn btn-fino" data-cambiar="${idx}">${ico('girar')}<span>Otra variedad</span></button>
+        ${lista ? '' : `<button class="btn btn-fino" data-bioma="${idx}">${ico(bio.id)}<span>Clima</span></button>`}
+        <button class="btn btn-fino" data-arrancar="${idx}">${ico('basurero')}<span>Arrancar</span></button>
+      </div>
     </div>
-    ${bloqueFenotipo(f)}
-    ${bloqueADN(pl.cod)}
-    ${p.fijada ? `<p class="tarjeta-sub" style="margin-top:8px;text-align:center">
-      🔒 Esta parcela repite <b>${fen(p.fijada).nombre}</b> al resembrar.</p>` : ''}
-    <div class="det-botones dos">
-      <button class="btn btn-suave" data-regar="${idx}" ${p.agua > 98 ? 'disabled' : ''}>💧 Regar</button>
-      <button class="btn ${pl.prog >= 1 ? 'btn-oro' : 'btn-suave'}" data-cosechar="${idx}" ${pl.prog < 1 ? 'disabled' : ''}>🧺 Cosechar</button>
-      ${p.plaga ? `<button class="btn btn-rojo" style="grid-column:1/-1" data-curar="${idx}">🧹 Quitar plaga</button>` : ''}
-      <button class="btn btn-lila" style="grid-column:1/-1" data-cambiar="${idx}">🔄 Sembrar otra variedad aquí</button>
-      <button class="btn btn-suave btn-mini" style="grid-column:1/-1" data-bioma="${idx}">${BIOMAS[biomaDeParcela(p)].emo} Clima: ${BIOMAS[biomaDeParcela(p)].nombre}</button>
-      <button class="btn btn-suave btn-mini" style="grid-column:1/-1" data-arrancar="${idx}">🗑️ Arrancar</button>
-    </div>`;
+    ${p.fijada ? `<p class="tarjeta-sub al-centro">Al resembrar, esta parcela repite <b>${fen(p.fijada).nombre}</b>.</p>` : ''}
+    ${masInfo('Cómo es y qué genes lleva', bloqueFenotipo(f) + bloqueADN(pl.cod))}`;
 }
 function detalleSemilla(cod) {
   const st = E.semillas.find(s => s.cod === cod);
   if (!st) { sel = null; return detalleResumen(); }
   const f = fen(cod);
   const conocida = !!E.herbario[f.especie] || tieneInv('gen1');
-  return `<div class="det-cabecera">
-      <div class="det-lienzo">${svgSemilla(f)}</div>
-      <div class="det-nom">${conocida ? f.nombre : '❓ Semilla misteriosa'}</div>
-      <div class="det-cien">${conocida ? f.cientifico : 'Plántala para saber qué es'}</div>
-      <div style="margin-top:7px">
-        <span class="pastilla">×${st.n} en el almacén</span>
-        ${conocida ? `<span class="pastilla" style="background:${rarezaPorId(f.rareza).color}33;color:${rarezaPorId(f.rareza).color}">${rarezaPorId(f.rareza).nombre}</span>` : ''}
-      </div>
-    </div>
-    ${conocida ? bloqueFenotipo(f) : ''}
-    ${bloqueADN(cod)}
-    <div class="det-seccion"><h4>Mercado</h4>
-      <div class="det-fila"><span>Precio por semilla</span><b>${monedas(precioSemillaVenta(f))} 🪙</b></div>
-      <div class="det-fila"><span>Todo el montón</span><b>${monedas(precioSemillaVenta(f) * st.n)} 🪙</b></div>
-    </div>
+  const libres = E.parcelas.filter(p => p.abierta && !p.planta).length;
+  return fichaCabeza(conocida ? svgPlanta(f, 1, { sombra: false, id: 'sem', vista: '14 2 72 92' }) : svgSemilla(f),
+      conocida ? f.nombre : 'Semilla misteriosa', conocida ? f.cientifico : 'Plántala para saber qué es', conocida ? rarezaPorId(f.rareza).color : '',
+      `<span class="pastilla">×${st.n}</span>${conocida ? pastillaRareza(f) : ''}`) + `
     <div class="det-botones">
-      <button class="btn btn-verde" data-plantar-sel="${cod}">🌱 Plantar en la primera libre</button>
-      <div class="det-botones dos" style="margin:0">
-        <button class="btn btn-oro btn-mini" data-vender-sem="${cod}">🪙 Vender 1</button>
-        <button class="btn btn-oro btn-mini" data-vender-sem-todo="${cod}">🪙 Vender ${st.n}</button>
+      <button class="btn btn-verde grande" data-plantar-sel="${cod}" ${libres ? '' : 'disabled'}>${ico('semilla')} ${libres ? 'Sembrar en la primera libre' : 'No hay parcelas libres'}</button>
+      ${libres ? `<button class="btn btn-suave" data-elegir-donde="${cod}">${ico('brote')} Elegir la parcela</button>` : ''}
+      <div class="det-botones dos">
+        <button class="btn btn-oro" data-vender-sem="${cod}">Vender${st.n > 1 ? ' 1' : ''} · ${monedas(precioSemillaVenta(f))} ${ico('moneda')}</button>
+        ${st.n > 1 ? `<button class="btn btn-oro" data-vender-sem-todo="${cod}">Las ${st.n} · ${monedas(precioSemillaVenta(f) * st.n)} ${ico('moneda')}</button>` : ''}
       </div>
-      <div class="det-botones dos" style="margin:0">
-        <button class="btn btn-lila btn-mini" data-regalar="${cod}">💌 Regalar</button>
-        <button class="btn btn-suave btn-mini" data-tirar="${cod}">🗑️ Tirar una</button>
+      <div class="det-botones tres">
+        <button class="btn btn-fino" data-regalar="${cod}">${ico('carta')}<span>Regalar</span></button>
+        <button class="btn btn-fino" data-tirar="${cod}">${ico('basurero')}<span>Tirar una</span></button>
       </div>
     </div>
-    <p class="tarjeta-sub" style="margin-top:10px;text-align:center">O toca una parcela vacía para plantarla ahí.</p>`;
+    ${masInfo('Cómo es y qué genes lleva', (conocida ? bloqueFenotipo(f) : '') + bloqueADN(cod))}`;
 }
 function detalleFlor(cod) {
   const st = E.flores.find(s => s.cod === cod);
@@ -3591,31 +3594,23 @@ function detalleFlor(cod) {
   const f = fen(cod);
   const p = precioVenta(f, 1);
   const gusta = E.cliente && clienteAcepta(f);
-  return `<div class="det-cabecera">
-      <div class="det-lienzo">${svgPlanta(f, 1, { sombra: false, id: 'flor' })}</div>
-      <div class="det-nom">${f.emo} ${f.nombre}</div>
-      <div class="det-cien">${f.cientifico}</div>
-      <div style="margin-top:7px">
-        <span class="pastilla">×${st.n}</span>
-        <span class="pastilla" style="background:${rarezaPorId(f.rareza).color}33;color:${rarezaPorId(f.rareza).color}">${rarezaPorId(f.rareza).nombre}</span>
-        ${gusta ? '<span class="pastilla oro">⭐ Cliente interesado</span>' : ''}
+  const dem = demandaDe(f.color);
+  return fichaCabeza(svgPlanta(f, 1, { sombra: false, id: 'flor', vista: '14 2 72 92' }), f.nombre, f.cientifico, rarezaPorId(f.rareza).color,
+      `<span class="pastilla">×${st.n}</span>${pastillaRareza(f)}${gusta ? `<span class="pastilla oro">${ico('estrella')} La busca un cliente</span>` : ''}`) + `
+    <div class="det-botones">
+      <div class="det-botones dos">
+        <button class="btn btn-oro grande" data-vender="${cod}">Vender${st.n > 1 ? ' 1' : ''}<small>${monedas(p)} ${ico('moneda')}</small></button>
+        ${st.n > 1 ? `<button class="btn btn-oro grande" data-vender-todo="${cod}">Las ${st.n}<small>${monedas(p * st.n)} ${ico('moneda')}</small></button>` : ''}
+      </div>
+      <button class="btn btn-lila" data-lab="${cod}">${ico('adn')} Cruzar en el laboratorio</button>
+      <div class="det-botones tres">
+        <button class="btn btn-fino" data-injertar="${cod}">${ico('tijera')}<span>Injertar · ${COSTO_INJERTO} ${ico('espora')}</span></button>
+        <button class="btn btn-fino" data-concurso="${cod}">${ico('copa')}<span>Al concurso</span></button>
+        <button class="btn btn-fino" data-vitral="${cod}">${ico('ventana')}<span>Al vitral</span></button>
       </div>
     </div>
-    <div class="det-seccion"><h4>Mercado</h4>
-      <div class="det-fila"><span>Precio unitario</span><b>${monedas(p)} 🪙</b></div>
-      <div class="det-fila"><span>Demanda del color</span><b>×${demandaDe(f.color).toFixed(2)}</b></div>
-      <div class="det-fila"><span>Todo el montón</span><b>${monedas(p * st.n)} 🪙</b></div>
-    </div>
-    ${bloqueFenotipo(f)}
-    ${bloqueADN(cod)}
-    <div class="det-botones dos">
-      <button class="btn btn-oro" data-vender="${cod}">🪙 Vender 1</button>
-      <button class="btn btn-oro" data-vender-todo="${cod}">🪙 Vender ${st.n}</button>
-      <button class="btn btn-lila" style="grid-column:1/-1" data-lab="${cod}">🧬 Llevar al laboratorio</button>
-      <button class="btn btn-suave btn-mini" data-injertar="${cod}">🧬 Injertar · ${COSTO_INJERTO} ✿</button>
-      <button class="btn btn-suave btn-mini" data-concurso="${cod}">🏆 Al concurso</button>
-      <button class="btn btn-lila btn-mini" style="grid-column:1/-1" data-vitral="${cod}">🪟 Dejar en el vitral</button>
-    </div>`;
+    <p class="tarjeta-sub al-centro">Hoy este color se paga <b>×${dem.toFixed(2)}</b>${dem >= 1.15 ? ': buen día para vender.' : dem <= .85 ? ': conviene esperar.' : '.'}</p>
+    ${masInfo('Cómo es y qué genes lleva', bloqueFenotipo(f) + bloqueADN(cod))}`;
 }
 function detalleEspecie(id) {
   const f = fenotipoDeEspecie(id);
@@ -3700,8 +3695,8 @@ function pintarRegistro() {
   if (!c || !E) return;
   const arr = E.registro.filter(r => filtroReg === 'todo' || r.tipo === filtroReg);
   if (!arr.length) { c.innerHTML = `<div class="vacio" style="padding:14px">Nada por aquí todavía.</div>`; return; }
-  c.innerHTML = arr.slice(0, 60).map(r =>
-    `<div class="reg-linea ${r.tipo}"><span class="reg-hora">${r.t}</span><span class="reg-txt">${r.txt}</span></div>`).join('');
+  c.innerHTML = conIconos(arr.slice(0, 60).map(r =>
+    `<div class="reg-linea ${r.tipo}"><span class="reg-hora">${r.t}</span><span class="reg-txt">${r.txt}</span></div>`).join(''));
 }
 
 /* ============================================================
@@ -3719,9 +3714,38 @@ function irVista(v) {
     if (activa) b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   });
   $$('.vista').forEach(s => s.classList.remove('activa'));
-  $('#vista' + may(v)).classList.add('activa');
+  const vista = $('#vista' + may(v));
+  vista.classList.add('activa');
+  vista.scrollTop = 0;
+  document.body.dataset.vista = v;
+  const directo = $$('#navMovil [data-ir]').some(b => b.dataset.ir === v);
+  $$('#navMovil button').forEach(b => b.classList.toggle('activa', directo ? b.dataset.ir === v : b.dataset.hoja === 'mas'));
+  cerrarHojas();
   pintarVista();
+  pintarTop();
   sonido('tap');
+}
+
+/* ---------- Hojas que suben desde abajo (teléfono) ---------- */
+const MAS_PARTES = [
+  ['misiones', 'pergamino', 'Misiones'], ['enciclopedia', 'libro', 'Herbario'], ['investigacion', 'ciencia', 'Investigación'], ['equipo', 'equipo', 'Equipo'],
+  ['decoracion', 'farol', 'Decoración'], ['juntos', 'carta', 'Juntos'], ['vitrina', 'medalla', 'Vitrina'], ['logros', 'copa', 'Logros'], ['legado', 'bellota', 'Legado'],
+];
+const HOJAS_MOVIL = ['izq', 'der', 'mas', 'log'];
+const esHoja = () => window.innerWidth <= 920;
+function abrirHoja(cual) {
+  if (!esHoja() && cual !== 'mas') return;
+  HOJAS_MOVIL.forEach(h => document.body.classList.toggle('abre-' + h, h === cual));
+  if (cual === 'mas') pintarMas();
+  if (cual === 'der') $('#cuerpoDetalle').scrollTop = 0;
+}
+function cerrarHojas() { HOJAS_MOVIL.forEach(h => document.body.classList.remove('abre-' + h)); }
+function pintarMas() {
+  const boton = (attr, i, txt, aviso) => `<button ${attr}>${ico(i)}<b>${txt}</b>${aviso ? '<i class="punto"></i>' : ''}</button>`;
+  const suena = E.ajustes.musica || E.ajustes.sfx;
+  $('#masRejilla').innerHTML = MAS_PARTES.map(([v, i, t]) => boton(`data-ir="${v}"`, i, t, avisosVista[v])).join('') +
+    boton('data-hoja="log"', 'lista', 'Bitácora') + boton('data-sonar', suena ? 'sonido' : 'silencio', suena ? 'Con sonido' : 'Sin sonido') +
+    boton('data-ajustes', 'engranaje', 'Ajustes');
 }
 const may = s => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -3729,17 +3753,17 @@ function pintarVista() {
   if (!E) return;
   switch (vistaActual) {
     case 'invernadero': pintarParcelas(); break;
-    case 'laboratorio': $('#vistaLaboratorio').innerHTML = vistaLab(); break;
-    case 'mercado': $('#vistaMercado').innerHTML = vistaMercado(); break;
-    case 'investigacion': $('#vistaInvestigacion').innerHTML = vistaInvest(); break;
-    case 'equipo': $('#vistaEquipo').innerHTML = vistaEquipo(); break;
-    case 'misiones': $('#vistaMisiones').innerHTML = vistaMisiones(); break;
-    case 'decoracion': $('#vistaDecoracion').innerHTML = vistaDeco(); break;
-    case 'enciclopedia': $('#vistaEnciclopedia').innerHTML = vistaHerbario(); break;
-    case 'logros': $('#vistaLogros').innerHTML = vistaLogros(); break;
-    case 'vitrina': $('#vistaVitrina').innerHTML = vistaVitrina(); break;
-    case 'legado': $('#vistaLegado').innerHTML = vistaLegado(); break;
-    case 'juntos': $('#vistaJuntos').innerHTML = vistaJuntos(); break;
+    case 'laboratorio': $('#vistaLaboratorio').innerHTML = conIconos(vistaLab()); break;
+    case 'mercado': $('#vistaMercado').innerHTML = conIconos(vistaMercado()); break;
+    case 'investigacion': $('#vistaInvestigacion').innerHTML = conIconos(vistaInvest()); break;
+    case 'equipo': $('#vistaEquipo').innerHTML = conIconos(vistaEquipo()); break;
+    case 'misiones': $('#vistaMisiones').innerHTML = conIconos(vistaMisiones()); break;
+    case 'decoracion': $('#vistaDecoracion').innerHTML = conIconos(vistaDeco()); break;
+    case 'enciclopedia': $('#vistaEnciclopedia').innerHTML = conIconos(vistaHerbario()); break;
+    case 'logros': $('#vistaLogros').innerHTML = conIconos(vistaLogros()); break;
+    case 'vitrina': $('#vistaVitrina').innerHTML = conIconos(vistaVitrina()); break;
+    case 'legado': $('#vistaLegado').innerHTML = conIconos(vistaLegado()); break;
+    case 'juntos': $('#vistaJuntos').innerHTML = conIconos(vistaJuntos()); break;
   }
 }
 const cabecera = (tit, sub, extra) => `<div class="inv-cabecera vidrio">
@@ -3747,6 +3771,8 @@ const cabecera = (tit, sub, extra) => `<div class="inv-cabecera vidrio">
   <div class="inv-acciones">${extra || ''}</div></div>`;
 
 /* ---------- LABORATORIO ---------- */
+/** «Estelaria onicina», sin la hoja; los cultivares secretos van enteros. */
+const nombreCorto = f => (f.secreto ? f.nombre : f.nombre.split(' ').slice(0, 2).join(' '));
 function ranuraLab(lado) {
   const cod = lab[lado];
   if (!cod || !E.flores.find(s => s.cod === cod)) {
@@ -3756,8 +3782,8 @@ function ranuraLab(lado) {
   }
   const f = fen(cod);
   return `<div class="cruce-ranura llena" data-ranura="${lado}">
-    ${svgPlanta(f, 1, { sombra: false, id: 'lab' + lado })}
-    <span class="cruce-nom">${f.nombre}</span></div>`;
+    ${svgPlanta(f, 1, { sombra: false, id: 'lab' + lado, vista: 'flor' })}
+    <span class="cruce-nom">${nombreCorto(f)}</span></div>`;
 }
 function vistaLab() {
   const puedeP = tieneInv('gen2');
@@ -3772,24 +3798,24 @@ function vistaLab() {
       </div>
       ${ranuraLab('b')}
     </div>
-    <div class="det-botones dos" style="margin-top:14px">
-      <button class="btn btn-suave" data-lab-limpiar>↺ Vaciar mesa</button>
-      <button class="btn btn-verde" data-cruzar ${listo ? '' : 'disabled'}>🧬 Cruzar</button>
+    <div class="det-botones ${lab.a || lab.b ? 'dos' : ''}" style="margin-top:14px">
+      ${lab.a || lab.b ? '<button class="btn btn-suave grande" data-lab-limpiar>Vaciar</button>' : ''}
+      <button class="btn btn-verde grande" data-cruzar ${listo ? '' : 'disabled'}>🧬 Cruzar</button>
     </div>
     ${listo ? `<p class="tarjeta-sub" style="margin-top:9px;text-align:center">
       Probabilidad de mutación por locus: <b>${(probMutacion() * 100).toFixed(1)}%</b></p>` : ''}
   </div>
-  ${listo ? bloquePrediccion(pred, puedeP) : `<div class="tarjeta"><div class="tarjeta-tit">🧪 Cómo funciona</div>
+  ${lab.ultimo ? bloqueResultado(lab.ultimo) : ''}
+  ${listo ? bloquePrediccion(pred, puedeP) : lab.ultimo ? '' : `<div class="tarjeta"><div class="tarjeta-tit">🧪 Cómo funciona</div>
     <div class="tarjeta-sub">Cada progenitor pasa <b>un alelo al azar por locus</b>. Si los dos tienen el mismo alelo, el hijo lo hereda seguro; si son distintos, es cara o cruz. Nada es mágico: lo que salga estaba en los padres, salvo que ocurra una mutación.
     <br><br>Cruza la misma flor consigo misma (necesitas dos ejemplares) para <b>autofecundar</b> y sacar los recesivos escondidos.</div></div>`}
-  ${lab.ultimo ? bloqueResultado(lab.ultimo) : ''}
   <div class="tarjeta">
     <div class="tarjeta-tit">🌸 Flores disponibles</div>
     ${E.flores.length ? `<div class="rejilla c4" style="margin-top:10px">${E.flores.map(s => {
       const f = fen(s.cod);
       return `<div class="mini-tarjeta rar-${f.rareza}" data-lab-elegir="${s.cod}">
         <span class="mini-lienzo">${svgPlanta(f, 1, { sombra: false })}</span>
-        <span class="mt-nom">${f.nombre.split(' ').slice(0, 2).join(' ')}</span>
+        <span class="mt-nom">${nombreCorto(f)}</span>
         <span class="mt-sub">×${s.n} · ${rarezaPorId(f.rareza).nombre}</span></div>`;
     }).join('')}</div>` : vacio('🌸', 'No tienes flores cortadas. Cosecha alguna planta.')}
   </div>`;
@@ -3848,7 +3874,7 @@ function bloqueResultado(r) {
     <div class="rejilla c4" style="margin-top:10px">${r.hijos.map(h => `
       <div class="mini-tarjeta rar-${h.fen.rareza}" data-esp-ver="${h.fen.especie}">
         <span class="mini-lienzo">${svgPlanta(h.fen, 1, { sombra: false })}</span>
-        <span class="mt-nom">${h.fen.nombre.split(' ').slice(0, 2).join(' ')}</span>
+        <span class="mt-nom">${nombreCorto(h.fen)}</span>
         <span class="mt-sub">${rarezaPorId(h.fen.rareza).nombre}${h.mutados.length ? ' ⚡' : ''}</span>
       </div>`).join('')}</div>
     ${r.nuevos.length ? `<p class="tarjeta-sub" style="margin-top:9px">✨ <b>${r.nuevos.length}</b> de estas semillas darán especies que no tienes.</p>` : ''}
@@ -3931,6 +3957,16 @@ function distribucionRareza(pred) {
 }
 
 /* ---------- MERCADO ---------- */
+let cantSem = 1;                 // de a cuántas semillas se compra: 1 o 10
+const muestras = {};
+/** La flor que da cada semilla de la tienda. Las que salen al azar muestran la semilla. */
+function muestraSemilla(s) {
+  if (!muestras[s.id]) {
+    const cod = genCod(s.gen());
+    muestras[s.id] = cod === genCod(s.gen()) ? svgMini(fen(cod)) : svgSemilla({ hex: '#b98a55', hexHoja: '#6f9a63' });
+  }
+  return muestras[s.id];
+}
 function vistaMercado() {
   const ev = eventoActivo();
   return cabecera('Mercado', 'Compra semillas, vende flores y mira cómo se mueve la demanda',
@@ -3942,20 +3978,22 @@ function vistaMercado() {
     `<div class="tarjeta" style="border-left:4px solid var(--lavanda)">
       <div class="tarjeta-tit">${ev.emo} ${ev.nombre}</div><div class="tarjeta-sub">${ev.txt}</div></div>` : '') + `
   <div class="tarjeta">
-    <div class="tarjeta-tit">🌰 Tienda de semillas</div>
-    <div class="rejilla c3" style="margin-top:11px">
+    <div class="tarjeta-tit con-control">🌰 Tienda de semillas
+      <span class="segmento" role="group" aria-label="Cuántas comprar">${[1, 10].map(n =>
+        `<button data-cant-sem="${n}" class="${cantSem === n ? 'activa' : ''}" aria-pressed="${cantSem === n}">×${n}</button>`).join('')}</span></div>
+    <div class="rejilla c3 tienda" style="margin-top:11px">
       ${SEMILLAS.map(s => {
-        const bloq = E.nivel < s.nivel || (s.invest && !tieneInv(s.invest));
-        const precio = precioSemilla(s);
-        return `<div class="mini-tarjeta ${bloq ? 'bloq' : ''}" data-comprar-sem="${s.id}"
+        const bloq = E.nivel < s.nivel, falta = !bloq && s.invest && !tieneInv(s.invest);
+        const precio = precioSemilla(s) * cantSem;
+        return `<div class="mini-tarjeta ${bloq || falta ? 'bloq' : E.oro < precio ? 'caro' : ''}" data-comprar-sem="${s.id}"
           data-tip="<b>${s.nombre}</b><br>${s.desc}${bloq ? '<br><b>Nivel ' + s.nivel + '</b>' : ''}">
-          <span class="mt-emo">${s.emo}</span>
+          <span class="mt-flor">${muestraSemilla(s)}</span>
           <span class="mt-nom">${s.nombre}</span>
-          <span class="mt-sub">${bloq ? '🔒 Nivel ' + s.nivel : monedas(precio) + ' 🪙'}</span>
+          <span class="mt-sub">${bloq ? '🔒 Nivel ' + s.nivel : falta ? '🔬 Por investigar' : monedas(precio) + ' 🪙'}</span>
+          <span class="mt-desc">${s.desc}</span>
         </div>`;
       }).join('')}
     </div>
-    <p class="tarjeta-sub" style="margin-top:9px">Con <b>Shift</b> pulsado compras 10 de una vez.</p>
   </div>
   <div class="tarjeta">
     <div class="tarjeta-tit">📈 Demanda por familia de color</div>
@@ -3967,7 +4005,7 @@ function vistaMercado() {
         const ant = h.length > 1 ? h[h.length - 2] : d;
         const dif = (d - ant) / Math.max(0.01, ant) * 100;
         return `<div class="merc-fila">
-          <span style="font-size:1.4rem">${f.emo}</span>
+          <span class="muestra-color" style="background:conic-gradient(${f.claves.map((c, i) => `${COLORES[c].hex} ${i * 360 / f.claves.length}deg ${(i + 1) * 360 / f.claves.length}deg`).join(',')})"></span>
           <span><b style="font-size:.86rem">${f.nombre}</b>
             <div class="barra" style="margin-top:5px"><i style="width:${lim(d / 2.6 * 100, 3, 100)}%"></i></div></span>
           <span class="grafico">${h.slice(-8).map(v => `<i style="height:${lim(v / 2.6 * 32, 3, 32)}px"></i>`).join('')}</span>
@@ -3989,8 +4027,8 @@ function vistaMercado() {
           <span class="item-txt"><span class="item-nom">${f.nombre} ${gusta ? '⭐' : ''}</span>
             <span class="item-desc">${rarezaPorId(f.rareza).nombre} · ×${s.n} · ${monedas(p)} 🪙 c/u</span></span>
           <span class="item-der">
-            <button class="btn btn-oro btn-mini" data-vender="${s.cod}">Vender 1</button>
-            <button class="btn btn-suave btn-mini" data-vender-todo="${s.cod}">Vender ${s.n} · ${monedas(p * s.n)}</button>
+            <button class="btn btn-oro btn-mini" data-vender="${s.cod}">Vender${s.n > 1 ? ' 1' : ''}</button>
+            ${s.n > 1 ? `<button class="btn btn-suave btn-mini" data-vender-todo="${s.cod}">Vender ${s.n} · ${monedas(p * s.n)}</button>` : ''}
           </span></div>`;
       }).join('')}</div>` : vacio('🌸', 'No tienes flores cortadas.')}
   </div>`;
@@ -4028,13 +4066,14 @@ function vistaEquipo() {
   return cabecera('Equipo', `${E.empleados.length}/15 personas · ${monedas(total)} 🪙 de sueldos al día`) + `
   <div class="tarjeta">
     <div class="tarjeta-tit">🤝 Contratar</div>
-    <div class="rejilla c3" style="margin-top:11px">
+    <div class="rejilla c3 tienda" style="margin-top:11px">
       ${Object.keys(ROLES).map(k => {
         const r = ROLES[k], c = costoContrato(k);
         return `<div class="mini-tarjeta" data-contratar="${k}" data-tip="<b>${r.nombre}</b><br>${r.desc}<br>Sueldo base: ${r.sueldo} 🪙/día">
-          <span class="mt-emo">${r.emo}</span>
+          <span class="mt-rol">${rolDibujo(k)}</span>
           <span class="mt-nom">${r.nombre}</span>
-          <span class="mt-sub">${monedas(c)} 🪙</span></div>`;
+          <span class="mt-sub">${monedas(c)} 🪙</span>
+          <span class="mt-desc">${r.desc} Sueldo: ${r.sueldo} al día.</span></div>`;
       }).join('')}
     </div>
   </div>
@@ -4043,7 +4082,7 @@ function vistaEquipo() {
     ${E.empleados.length ? `<div class="lista-simple" style="margin-top:10px">${E.empleados.map(e => {
       const r = ROLES[e.rol], h = humorDe(e.animo);
       return `<div class="emp-tarjeta">
-        <span class="emp-avatar">${r.emo}</span>
+        <span class="emp-avatar">${rolDibujo(e.rol)}</span>
         <div class="emp-datos">
           <div class="emp-nom">${e.nombre} <span class="pastilla">Nv ${e.nivel}</span> <span class="humor">${h.emo} ${h.nombre}</span></div>
           <div class="emp-rol">${r.nombre} · ${r.desc}</div>
@@ -4054,11 +4093,11 @@ function vistaEquipo() {
             <span class="emp-stat"><span>Exp</span><b>${e.exp}/${expEmp(e.nivel)}</b></span>
           </div>
           <div class="barra" style="margin-top:6px"><i style="width:${e.animo}%"></i></div>
-          <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-            <button class="btn btn-suave btn-mini" data-animar="${e.id}">☕ Día libre · ${monedas(Math.round(sueldoDe(e) * 1.6))}</button>
-            <button class="btn btn-verde btn-mini" data-entrenar="${e.id}">📚 Formar · ${monedas(Math.round(sueldoDe(e) * 6 * Math.pow(1.4, e.nivel)))}</button>
-            <button class="btn btn-suave btn-mini" data-despedir="${e.id}">✖</button>
-          </div>
+        </div>
+        <div class="emp-botones">
+          <button class="btn btn-suave btn-mini" data-animar="${e.id}">Día libre · ${monedas(Math.round(sueldoDe(e) * 1.6))}</button>
+          <button class="btn btn-verde btn-mini" data-entrenar="${e.id}">Formar · ${monedas(Math.round(sueldoDe(e) * 6 * Math.pow(1.4, e.nivel)))}</button>
+          <button class="btn btn-suave btn-mini" data-despedir="${e.id}" aria-label="Despedir a ${e.nombre}">✖</button>
         </div></div>`;
     }).join('')}</div>` : vacio('👥', 'Todavía trabajas sola.<br>Contrata a alguien para automatizar.')}
   </div>`;
@@ -4083,7 +4122,7 @@ function bloqueEncargo() {
   const quedan = e.vence - E.mundo.dia;
   return `<div class="tarjeta" style="border-left:4px solid var(--lavanda)">
     <div class="tarjeta-tit">${e.emo} Encargo · ${e.meta} ${e.txt}</div>
-    <div class="tarjeta-sub">Se cuentan al <b>venderlas</b>. Quedan ${quedan > 0 ? quedan + ' día(s)' : 'horas'}.</div>
+    <div class="tarjeta-sub">Se cuentan al <b>venderlas</b>. ${quedan > 0 ? quedanDias(quedan) : 'Quedan horas'}.</div>
     <div class="barra ${e.cobrado ? 'oro' : ''}" style="margin-top:9px"><i style="width:${pr * 100}%"></i></div>
     <div class="mision-prem" style="margin-top:8px">
       <span class="pastilla">${e.hechas}/${e.meta}</span>
@@ -4164,11 +4203,11 @@ function seccionMisiones(tit, arr, sub) {
               <span class="pastilla">+${m.xp} XP</span>
               ${m.polen ? `<span class="pastilla">+${m.polen} ✨</span>` : ''}
               ${m.semilla ? '<span class="pastilla">+1 🌱</span>' : ''}
-              <span class="pastilla">${num(Math.min(actual, m.meta))}/${num(m.meta)}</span>
             </span>
           </span>
           <span class="item-der">${m.cobrada ? '<span class="pastilla bien">✓</span>' :
-            `<button class="btn ${listo ? 'btn-oro' : 'btn-suave'} btn-mini" data-mision="${m.id}" ${listo ? '' : 'disabled'}>Cobrar</button>`}</span>
+            listo ? `<button class="btn btn-oro" data-mision="${m.id}">Cobrar</button>`
+              : `<span class="mision-va"><b>${num(Math.max(0, Math.min(actual, m.meta)))}</b>de ${num(m.meta)}</span>`}</span>
         </div>`;
       }).join('') : vacio('📜', 'Nada por ahora.')}
     </div></div>`;
@@ -4184,7 +4223,7 @@ function vistaDeco() {
         const tiene = tieneDeco(d.id);
         return `<div class="mini-tarjeta ${tiene ? 'hecho' : ''}" data-deco="${d.id}"
           data-tip="<b>${d.nombre}</b><br>${d.desc}">
-          <span class="mt-emo">${d.emo}</span>
+          <span class="mt-deco">${decoDibujo(d.id)}</span>
           <span class="mt-nom">${d.nombre}</span>
           <span class="mt-sub">${tiene ? '✓ Colocada' : monedas(d.precio) + ' 🪙'}</span>
           <span class="mt-sub" style="opacity:.8">${d.desc}</span>
@@ -4196,6 +4235,9 @@ function vistaDeco() {
 
 /* ---------- HERBARIO ---------- */
 let filtroHerb = { texto: '', rareza: '', forma: '', estado: '', rasgo: '' };
+/* Dibujar las 1.371 casillas de una vez trababa el teléfono: van de a 90. */
+const HERB_PASO = 90;
+let herbTope = HERB_PASO;
 function vistaHerbario() {
   const desc = Object.keys(E.herbario).length;
   const pct = desc / ESPECIES_TOTAL * 100;
@@ -4209,6 +4251,7 @@ function vistaHerbario() {
     const t = filtroHerb.texto.toLowerCase();
     lista = lista.filter(e => fenotipoDeEspecie(e.id).nombre.toLowerCase().includes(t));
   }
+  lista = lista.filter(e => E.herbario[e.id]).concat(lista.filter(e => !E.herbario[e.id]));   // lo descubierto va primero
   return cabecera('Herbario', `${desc} de ${ESPECIES_TOTAL} especies · ${pct.toFixed(1)}% completo`) + `
   <div class="tarjeta">
     <div class="enc-cabecera">
@@ -4233,11 +4276,12 @@ function vistaHerbario() {
   </div>
   <div class="tarjeta">
     <div class="enc-rejilla">
-      ${lista.map(e => {
+      ${lista.slice(0, herbTope).map(e => {
         const h = E.herbario[e.id];
         const f = fenotipoDeEspecie(e.id);
+        // las que faltan se ven en silueta: da la forma y la hoja, no el color
         if (!h) return `<div class="enc-celda oculta" data-esp-ver="${e.id}">
-          <span class="enc-inter">${e.secreto ? '🗝️' : '❔'}</span>
+          ${e.secreto ? '<span class="enc-inter">🗝️</span>' : svgPlanta(Object.assign({}, f, SILUETA), 1, { sombra: false })}
           <span class="enc-nom">${e.secreto ? 'Cultivar secreto' : f.nombre}</span></div>`;
         return `<div class="enc-celda rar-${f.rareza}" data-esp-ver="${e.id}"
           style="border-color:${rarezaPorId(f.rareza).color}66">
@@ -4246,8 +4290,10 @@ function vistaHerbario() {
       }).join('')}
     </div>
     ${!lista.length ? vacio('🔍', 'Ninguna especie con esos filtros.') : ''}
+    ${lista.length > herbTope ? `<button class="btn btn-suave ancho" style="margin-top:12px" data-herb-mas>Mostrar más (${num(lista.length - herbTope)} por ver)</button>` : ''}
   </div>`;
 }
+const SILUETA = { hex: '#b5a98f', hexHoja: '#a89c84', brillo: false, nectar: false };
 
 /* ---------- LOGROS ---------- */
 function vistaLogros() {
@@ -4441,7 +4487,7 @@ function vistaJuntos() {
         const f = fen(s.cod);
         return `<div class="mini-tarjeta rar-${f.rareza}" data-polinizar="${s.cod}">
           <span class="mini-lienzo">${svgPlanta(f, 1, { sombra: false })}</span>
-          <span class="mt-nom">${f.nombre.split(' ').slice(0, 2).join(' ')}</span>
+          <span class="mt-nom">${nombreCorto(f)}</span>
           <span class="mt-sub">Cruzar con la suya</span></div>`;
       }).join('')}</div>` : ''}
   </div>
@@ -4483,17 +4529,36 @@ function modalElegirSemilla(idxParcela) {
       <div class="modal-pie"><button class="btn btn-verde" data-cerrar data-ir="mercado">Ir al mercado</button></div>`);
     return;
   }
-  const html = ordenarStacks(E.semillas.slice(), 'rareza').map(s => {
+  const libres = E.parcelas.filter(p => p.abierta && !p.planta).length;
+  const bio = BIOMAS[biomaDeParcela(E.parcelas[idxParcela])], vel = bonos().crec * bio.crec;
+  const html = ordenarStacks(E.semillas.slice(), 'rareza').slice(0, INV_MAX_FICHAS).map(s => {
     const f = fen(s.cod);
     const conocida = !!E.herbario[f.especie] || tieneInv('gen1');
-    return `<div class="mini-tarjeta rar-${f.rareza}" data-elegir-sem="${s.cod}" data-parcela-destino="${idxParcela}">
-      <span class="mini-lienzo" style="height:54px">${svgSemilla(f)}</span>
-      <span class="mt-nom">${conocida ? f.nombre.split(' ').slice(0, 2).join(' ') : '❓ Misteriosa'}</span>
-      <span class="mt-sub">×${s.n}${conocida ? ' · ' + rarezaPorId(f.rareza).nombre : ''}</span></div>`;
+    return `<button class="carta-semilla rar-${f.rareza}" data-elegir-sem="${s.cod}" data-parcela-destino="${idxParcela}">
+      <span class="carta-dibujo">${conocida ? svgPlanta(f, 1, { sombra: false, vista: '16 4 68 90' }) : svgSemilla(f)}</span>
+      <b>${conocida ? f.nombre : 'Misteriosa'}</b>
+      <small>${conocida ? rarezaPorId(f.rareza).nombre : 'Plántala y verás'}<br>${ico('reloj')} ${tiempoMini(duracionCrec(f) / (vel * (f.vigor ? 1.35 : 1)))}</small>
+      <i>×${s.n}</i></button>`;
   }).join('');
-  modal(`<h3 class="modal-tit">Elegir semilla</h3>
-    <p class="modal-sub">Parcela ${idxParcela + 1}. Toca la semilla que quieres plantar.</p>
-    <div class="rejilla c4">${html}</div>`, true);
+  const puede = Math.min(libres, E.semillas.reduce((n, s) => n + s.n, 0));
+  modal(`<h3 class="modal-tit">¿Qué siembras?</h3>
+    <p class="modal-sub">Parcela ${idxParcela + 1}${bio.id !== 'patio' ? ' · clima ' + bio.nombre.toLowerCase() : ''}. Arriba van las más raras.</p>
+    ${puede > 1 ? `<button class="btn btn-verde grande ancho" data-llenar>${ico('semilla')} Llenar las ${puede} libres con las mejores</button>` : ''}
+    <div class="rejilla-semillas">${html}</div>`, true);
+}
+/** Siembra de una vez todas las parcelas libres, partiendo por las semillas más raras. */
+function llenarLibres() {
+  const libres = E.parcelas.filter(p => p.abierta && !p.planta);
+  let n = 0;
+  for (const p of libres) {
+    const mejor = ordenarStacks(E.semillas.slice(), 'rareza')[0];
+    if (!mejor) break;
+    if (plantar(p.i, mejor.cod, true)) { p.fijada = mejor.cod; n++; }
+  }
+  if (!n) return;
+  sonido('plantar');
+  log(`Sembraste <b>${n}</b> parcela${n > 1 ? 's' : ''} de una vez.`, 'cosecha');
+  tocar(); pintarTodo();
 }
 function modalElegirFlor(lado) {
   if (!E.flores.length) {
@@ -4504,12 +4569,55 @@ function modalElegirFlor(lado) {
     const f = fen(s.cod);
     return `<div class="mini-tarjeta rar-${f.rareza}" data-elegir-flor="${s.cod}" data-lado="${lado}">
       <span class="mini-lienzo" style="height:54px">${svgPlanta(f, 1, { sombra: false })}</span>
-      <span class="mt-nom">${f.nombre.split(' ').slice(0, 2).join(' ')}</span>
+      <span class="mt-nom">${nombreCorto(f)}</span>
       <span class="mt-sub">×${s.n} · ${rarezaPorId(f.rareza).nombre}</span></div>`;
   }).join('');
   modal(`<h3 class="modal-tit">Elegir progenitor ${lado.toUpperCase()}</h3>
     <p class="modal-sub">Se gasta una flor por cruce.</p>
     <div class="rejilla c4">${html}</div>`, true);
+}
+/** El clima de hoy y todo lo que empuja o frena a las plantas. */
+function modalClima() {
+  const cli = CLIMAS[E.mundo.clima], est = ESTACIONES[E.mundo.estacion], b = bonos(), ev = eventoActivo();
+  const riego = tieneInv('aut2') ? 'Aspersores' : tieneInv('aut1') ? 'Goteo' : E.empleados.some(e => e.rol === 'jardinero') ? 'Jardinero' : 'A mano';
+  const suelo = tieneInv('bot4') ? 'Hidroponía' : tieneInv('bot2') ? 'Aireado' : tieneInv('bot1') ? 'Compost' : 'Tierra simple';
+  const luz = tieneDeco('lampara') ? 'Lámpara de cultivo' : tieneInv('inf5') ? 'Domo' : 'Natural';
+  const efecto = v => v > 1.03 ? '<b class="sube">más</b>' : v < .97 ? '<b class="baja">menos</b>' : '<b>igual</b>';
+  const fila = (i, n, v) => `<div class="det-fila"><span>${ico(i)} ${n}</span>${v}</div>`;
+  modal(`<div class="clima-cabeza">${ico(esNoche() ? 'luna' : icoDeEmoji(cli.emo) || 'sol', 'gigante')}
+      <div><h3 class="modal-tit">${cli.nombre}</h3><p class="modal-sub">${est.nombre}, día ${E.mundo.dia}, ${horaTexto()} h${esNoche() && !tieneDeco('lampara') ? '. De noche todo crece más lento.' : '.'}</p></div></div>
+    ${ev ? `<div class="aviso-ficha">${ev.emo} <span><b>${ev.nombre}.</b> ${ev.txt} ${quedanDias(E.evento.quedan)}.</span></div>` : ''}
+    <div class="det-seccion"><h4>Con este tiempo</h4>
+      ${fila('brote', 'Las plantas crecen', efecto(est.crec * cli.crec))}
+      ${fila('gota', 'La tierra se seca', efecto(est.agua * cli.agua))}
+      ${fila('adn', 'Los cruces mutan', efecto(est.mut * cli.mut))}
+      ${fila('moneda', 'Las flores valen', efecto(est.precio * cli.precio))}
+    </div>
+    <div class="det-seccion"><h4>Tu invernadero</h4>
+      ${fila('rayo', 'Velocidad total', `<b>×${b.crec.toFixed(2)}</b>`)}
+      ${fila('regadera', 'Riego', `<b>${riego}</b>`)}
+      ${fila('caja', 'Suelo', `<b>${suelo}</b>`)}
+      ${fila('sol', 'Luz', `<b>${luz}</b>`)}
+    </div>`);
+}
+function modalNivel() {
+  const nec = xpNecesaria(E.nivel);
+  const abre = ORDEN_BIOMAS.map(id => BIOMAS[id]).filter(b => b.nivel > E.nivel).map(b => [b.nivel, 'Clima ' + b.nombre.toLowerCase(), b.id]);
+  if (E.nivel < TRASPLANTE_NIVEL) abre.push([TRASPLANTE_NIVEL, 'Trasplante y esporas', 'bellota']);
+  abre.sort((a, b) => a[0] - b[0]);
+  modal(`<h3 class="modal-tit">Nivel ${E.nivel}</h3>
+    <p class="modal-sub">Se sube cosechando y cruzando. Las flores raras dan más.</p>
+    <div class="barra oro gruesa"><i style="width:${lim(E.xp / nec * 100, 0, 100)}%"></i></div>
+    <p class="tarjeta-sub al-centro">${num(E.xp)} de ${num(nec)} puntos</p>
+    ${abre.length ? `<div class="det-seccion"><h4>Lo que viene</h4>${abre.slice(0, 4).map(a =>
+      `<div class="det-fila"><span>${ico(a[2])} ${a[1]}</span><b>nivel ${a[0]}</b></div>`).join('')}</div>` : ''}
+    <div class="modal-pie"><button class="btn btn-suave" data-cerrar data-ir="logros">${ico('copa')} Ver los logros</button></div>`);
+}
+function modalPolen() {
+  modal(`<div class="clima-cabeza">${ico('polen', 'gigante')}<div><h3 class="modal-tit">Polen dorado: ${num(E.polen)}</h3>
+      <p class="modal-sub">Una pizca hace florecer una planta al tiro, sana y sin plaga.</p></div></div>
+    <p class="tarjeta-sub">Toca una planta que esté creciendo y elige «Florecer». Se gana con las misiones de la semana y, con la investigación «Polen dorado», a veces aparece al cosechar.</p>
+    <div class="modal-pie"><button class="btn btn-suave" data-cerrar data-ir="misiones">${ico('pergamino')} Ver las misiones</button></div>`);
 }
 function modalAjustes() {
   const a = E.ajustes;
@@ -4582,8 +4690,8 @@ function modalBienvenida(off) {
   const partes = [];
   if (off && off.oro) partes.push(`ganaste <b>${monedas(off.oro)}</b> 🪙`);
   if (off && off.cosechas) partes.push(`se cosecharon <b>${off.cosechas}</b> flores`);
-  modal(`<h3 class="modal-tit">🌿 Bienvenida de vuelta</h3>
-    <p class="modal-sub">Estuviste fuera ${tiempoCorto(off.ms)}. Mientras tanto${partes.length ? ', ' + partes.join(' y ') : ' todo siguió creciendo'}.</p>
+  modal(`<h3 class="modal-tit">Mientras no estabas</h3>
+    <p class="modal-sub">Pasaron ${tiempoCorto(off.ms)}${partes.length ? ': ' + partes.join(' y ') : ' y todo siguió creciendo'}.</p>
     <div class="modal-pie"><button class="btn btn-verde" data-cerrar>Seguir cultivando</button></div>`);
 }
 
@@ -4717,7 +4825,7 @@ const Fondo = {
     const cont = $('#capaNubes');
     cont.innerHTML = '';
     this.nubes = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < (esMovil() ? 3 : 7); i++) {
       const el = document.createElement('div');
       el.className = 'nube';
       const esc = 0.5 + Math.random() * 1.1;
@@ -4732,12 +4840,10 @@ const Fondo = {
   crearHojas() {
     // Hojas sueltas del DOM: pocas y baratas, solo decorativas.
     const cont = $('#escena');
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < (esMovil() ? 3 : 7); i++) {
       const el = document.createElement('div');
       el.className = 'hoja-viento';
-      el.textContent = elige(['🍃', '🌿', '🍂']);
-      el.style.left = Math.random() * 100 + '%';
-      el.style.top = '-6%';
+      el.innerHTML = ico(elige(['viento', 'otono', 'otono']));
       cont.appendChild(el);
       this.hojas = this.hojas || [];
       this.hojas.push({ el, x: Math.random() * 100, y: Math.random() * 100, vy: 0.006 + Math.random() * 0.012, f: Math.random() * 6.28 });
@@ -4758,10 +4864,10 @@ const Fondo = {
       h.y += h.vy * dt * 0.06 * viento;
       h.x += Math.sin(h.f) * 0.05 * viento;
       if (h.y > 104) { h.y = -6; h.x = Math.random() * 100; }
-      h.el.style.transform = `translate(${Math.sin(h.f) * 22}px,0) rotate(${h.f * 40}deg)`;
-      h.el.style.left = h.x + '%';
-      h.el.style.top = h.y + '%';
-      h.el.style.opacity = E.ajustes.particulas ? (E.mundo.estacion === 2 ? .85 : .5) : 0;
+      // Solo `transform`: mover left/top obligaba a recalcular la página en cada cuadro.
+      h.el.style.transform = `translate(${(h.x / 100 * this.ancho + Math.sin(h.f) * 22).toFixed(1)}px,${(h.y / 100 * this.alto).toFixed(1)}px) rotate(${(h.f * 40).toFixed(0)}deg)`;
+      const op = E.ajustes.particulas ? (E.mundo.estacion === 2 ? .85 : .5) : 0;
+      if (h.op !== op) h.el.style.opacity = h.op = op;
     });
     this.clima(dt);
   },
@@ -5385,14 +5491,14 @@ function pintarTodo() {
   pintarDetalle();
   pintarVista();
   pintarRegistro();
-  if (vistaActual !== 'invernadero') pintarParcelas();
 }
 
-function seleccionar(s) {
+function seleccionar(s, abrir) {
   sel = s;
   pintarInventario();
   pintarDetalle();
   refrescarParcelas();
+  if (abrir) abrirHoja('der');
 }
 
 /* ---------- Delegación de clics ---------- */
@@ -5403,30 +5509,60 @@ function alPulsar(e) {
   Audio2.iniciar();
 
   if (el('data-cerrar')) { cerrarModal(); if (!el('data-ir')) return; }
+  if (el('data-cerrar-hoja')) { cerrarHojas(); return; }
 
   let v;
-  if ((v = d('data-ir')) !== null) { irVista(v); return; }
+  if ((v = d('data-ir')) !== null) { cerrarModal(); irVista(v); return; }
+  if ((v = d('data-hoja')) !== null) {
+    const abierta = document.body.classList.contains('abre-' + v);
+    if (abierta) cerrarHojas(); else { if (v === 'izq') pintarInventario(); if (v === 'log') pintarRegistro(); abrirHoja(v); }
+    sonido('tap');
+    return;
+  }
+  if (el('data-ajustes')) { cerrarHojas(); modalAjustes(); return; }
+  if (el('data-sonar')) { alternarSonido(); pintarMas(); return; }
+  if (el('data-moneda')) { modalPolen(); return; }
+  if (el('data-llenar')) { cerrarModal(); llenarLibres(); return; }
+  if ((v = d('data-florecer')) !== null) { florecer(+v); return; }
+  if ((v = d('data-elegir-donde')) !== null) {
+    sel = { tipo: 'semilla', cod: v, sembrar: true };
+    irVista('invernadero');
+    return;
+  }
+  if (el('data-dejar-sembrar')) { sel = null; pintarTop(); refrescarParcelas(); pintarInventario(); pintarDetalle(); return; }
 
   // --- Invernadero
   if ((v = d('data-parcela')) !== null) {
     const idx = +v;
     const p = E.parcelas[idx];
-    if (!p.planta && sel && sel.tipo === 'semilla') { plantar(idx, sel.cod); if (!E.semillas.find(s => s.cod === sel.cod)) sel = null; pintarInventario(); pintarDetalle(); return; }
+    if (!p.planta && sel && sel.tipo === 'semilla' && (sel.sembrar || !esHoja())) {
+      const cod = sel.cod;
+      plantar(idx, cod);                      // con la última semilla, plantar() ya suelta la selección
+      if (!E.semillas.find(s => s.cod === cod)) sel = null;
+      pintarInventario(); pintarDetalle(); pintarTop(); refrescarParcelas();
+      return;
+    }
     if (!p.planta) { seleccionar({ tipo: 'parcela', idx }); modalElegirSemilla(idx); return; }
-    if (p.planta.prog >= 1) { seleccionar({ tipo: 'parcela', idx }); cosechar(idx); pintarTodo(); return; }
-    seleccionar({ tipo: 'parcela', idx });
+    if (p.planta.prog >= 1) { sel = null; cosechar(idx); pintarTodo(); return; }
+    if (t.closest('.burbuja')) {              // el aviso se arregla de un toque, sin abrir la ficha
+      if (p.plaga) { curarPlaga(idx); flotar('¡Limpia!', '#5f9a56', idx); } else regar(idx);
+      refrescarParcelas(); pintarTop();
+      return;
+    }
+    seleccionar({ tipo: 'parcela', idx }, true);
+    sonido('tap');
     return;
   }
   if ((v = d('data-abrir')) !== null) { ampliarInvernadero(); return; }
   if ((v = d('data-sembrar')) !== null) { modalElegirSemilla(+v); return; }
-  if ((v = d('data-regar')) !== null) { regar(+v); refrescarParcelas(); pintarDetalle(); return; }
-  if ((v = d('data-cosechar')) !== null) { cosechar(+v); pintarTodo(); return; }
+  if ((v = d('data-regar')) !== null) { regar(+v); refrescarParcelas(); pintarDetalle(); pintarTop(); return; }
+  if ((v = d('data-cosechar')) !== null) { sel = null; cerrarHojas(); cosechar(+v); pintarTodo(); return; }
   if ((v = d('data-curar')) !== null) { curarPlaga(+v); return; }
   if ((v = d('data-arrancar')) !== null) {
     const i = +v;
     confirmar('Arrancar la planta', 'Se pierde sin dar flor ni semillas.', () => {
       E.parcelas[i].planta = null; E.parcelas[i].plaga = 0; E.parcelas[i].fijada = null;
-      tocar(); pintarTodo();
+      sel = null; cerrarHojas(); tocar(); pintarTodo();
     });
     return;
   }
@@ -5441,7 +5577,8 @@ function alPulsar(e) {
   }
   if ((v = d('data-cambiar')) !== null) {
     const i = +v, p = E.parcelas[i];
-    const cambiar = () => { p.fijada = null; p.planta = null; p.plaga = 0; tocar(); modalElegirSemilla(i); };
+    cerrarHojas();
+    const cambiar = () => { p.fijada = null; p.planta = null; p.plaga = 0; tocar(); pintarTodo(); modalElegirSemilla(i); };
     if (p.planta && p.planta.prog >= 1) { cosechar(i, true); p.fijada = null; pintarTodo(); modalElegirSemilla(i); }
     else if (p.planta) confirmar('Cambiar la variedad', 'La planta que hay ahora se pierde, todavía no está en flor.', cambiar);
     else { p.fijada = null; modalElegirSemilla(i); }
@@ -5449,18 +5586,20 @@ function alPulsar(e) {
   }
   if ((v = d('data-elegir-sem')) !== null) {
     const destino = +el('data-elegir-sem').getAttribute('data-parcela-destino');
-    cerrarModal(); plantar(destino, v); pintarTodo(); return;
+    cerrarModal(); cerrarHojas(); sel = null; plantar(destino, v); pintarTodo(); return;
   }
 
   // --- Inventario
-  if ((v = d('data-sem')) !== null) { seleccionar({ tipo: 'semilla', cod: v }); sonido('tap'); return; }
-  if ((v = d('data-flor')) !== null) { seleccionar({ tipo: 'flor', cod: v }); sonido('tap'); return; }
-  if ((v = d('data-esp')) !== null) { seleccionar({ tipo: 'especie', id: v }); sonido('tap'); return; }
-  if ((v = d('data-esp-ver')) !== null) { seleccionar({ tipo: 'especie', id: v }); abrirPanelMovil('der'); return; }
+  if ((v = d('data-sem')) !== null) { seleccionar({ tipo: 'semilla', cod: v }, true); sonido('tap'); return; }
+  if ((v = d('data-flor')) !== null) { seleccionar({ tipo: 'flor', cod: v }, true); sonido('tap'); return; }
+  if ((v = d('data-esp')) !== null) { seleccionar({ tipo: 'especie', id: v }, true); sonido('tap'); return; }
+  if ((v = d('data-esp-ver')) !== null) { seleccionar({ tipo: 'especie', id: v }, true); return; }
   if ((v = d('data-plantar-sel')) !== null) {
     const libre = E.parcelas.find(p => p.abierta && !p.planta);
     if (!libre) { aviso('🪴', 'Sin parcelas libres', 'Cosecha o amplía el invernadero.', 'malo'); return; }
-    plantar(libre.i, v); pintarTodo(); return;
+    plantar(libre.i, v);
+    if (esHoja()) { sel = null; cerrarHojas(); if (vistaActual !== 'invernadero') irVista('invernadero'); }
+    pintarTodo(); return;
   }
   if ((v = d('data-tirar')) !== null) { quitarSemilla(v); if (!E.semillas.find(s => s.cod === v)) sel = null; pintarTodo(); return; }
 
@@ -5483,7 +5622,9 @@ function alPulsar(e) {
     });
     return;
   }
-  if ((v = d('data-comprar-sem')) !== null) { comprarSemilla(v, e.shiftKey ? 10 : 1); return; }
+  if ((v = d('data-comprar-sem')) !== null) { comprarSemilla(v, e.shiftKey ? 10 : cantSem); return; }
+  if (el('data-herb-mas')) { herbTope += HERB_PASO; pintarVista(); return; }
+  if ((v = d('data-cant-sem')) !== null) { cantSem = +v; sonido('tap'); pintarVista(); return; }
 
   // --- Laboratorio
   if ((v = d('data-lab')) !== null) { lab[lab.a ? 'b' : 'a'] = v; irVista('laboratorio'); return; }
@@ -5564,22 +5705,30 @@ function alPulsar(e) {
   if ((v = d('data-reiniciar')) !== null) { reiniciarPersona(v); return; }
 }
 
-function abrirPanelMovil(cual) {
-  if (window.innerWidth > 920) return;
-  document.body.classList.remove('movil-izq', 'movil-der', 'movil-log');
-  if (cual !== 'centro') document.body.classList.add('movil-' + cual);
-  $$('#navMovil button').forEach(b => b.classList.toggle('activa', b.dataset.movil === cual));
-}
 function actualizarBotonSonido() {
   const on = E.ajustes.musica || E.ajustes.sfx;
-  $('#btnSonido').textContent = on ? '🔊' : '🔇';
+  $('#btnSonido').innerHTML = ico(on ? 'sonido' : 'silencio');
+}
+function alternarSonido() {
+  Audio2.iniciar();
+  const on = E.ajustes.musica || E.ajustes.sfx;
+  E.ajustes.musica = E.ajustes.sfx = !on;
+  Audio2.aplicarVolumen();
+  actualizarBotonSonido();
+  tocar();
 }
 
 /* ---------- Enlaces de la interfaz ---------- */
 function conectarUI() {
+  $$('[data-ico]').forEach(b => b.insertAdjacentHTML('afterbegin', ico(b.dataset.ico)));
+  $('#techo').innerHTML = techoSVG();
   document.addEventListener('click', alPulsar);
 
-  $$('#navVistas .nav-btn').forEach(b => b.onclick = () => irVista(b.dataset.vista));
+  $$('#navVistas .nav-btn').forEach(b => {
+    b.title = b.textContent.trim();
+    b.setAttribute('aria-label', b.title);
+    b.onclick = () => irVista(b.dataset.vista);
+  });
   $$('.ptab').forEach(b => b.onclick = () => {
     tabInv = b.dataset.inv;
     $$('.ptab').forEach(x => x.classList.toggle('activa', x === b));
@@ -5590,19 +5739,25 @@ function conectarUI() {
   $('#ordenInv').addEventListener('change', pintarInventario);
 
   $('#btnRegarTodo').onclick = regarTodo;
-  $('#btnCosecharTodo').onclick = cosecharTodo;
   $('#btnDespejar').onclick = despejarAMano;
-  $('#btnAmpliar').onclick = ampliarInvernadero;
   $('#btnAjustes').onclick = modalAjustes;
-  $('#btnMenuMovil').onclick = modalAjustes;
-  $('#btnSonido').onclick = () => {
-    Audio2.iniciar();
-    const on = E.ajustes.musica || E.ajustes.sfx;
-    E.ajustes.musica = E.ajustes.sfx = !on;
-    Audio2.aplicarVolumen();
-    actualizarBotonSonido();
-    tocar();
+  $('#btnNivel').onclick = modalNivel;
+  $('#chipClima').onclick = modalClima;
+  $('#btnPrincipal').onclick = () => {
+    if (faenaPrincipal === 'cosechar') cosecharTodo();
+    else if (faenaPrincipal === 'sembrar') { const libre = E.parcelas.find(p => p.abierta && !p.planta); if (libre) modalElegirSemilla(libre.i); }
+    else if (faenaPrincipal === 'comprar') irVista('mercado');
+    else { const siguiente = E.parcelas.filter(p => p.abierta && p.planta).sort((a, b) => faltaParcela(a) - faltaParcela(b))[0]; if (siguiente) seleccionar({ tipo: 'parcela', idx: siguiente.i }, true); }
   };
+  $('#cuerpoDetalle').addEventListener('toggle', ev => { if (ev.target.matches('.mas-info')) masInfoAbierta = ev.target.open; }, true);
+  arrastrarHojas();
+  let anchoAntes = window.innerWidth;
+  window.addEventListener('resize', () => {
+    if (window.innerWidth === anchoAntes) return;   // la barra del navegador que aparece y se va no cambia las camas
+    anchoAntes = window.innerWidth;
+    if (vistaActual === 'invernadero') pintarParcelas();
+  });
+  $('#btnSonido').onclick = alternarSonido;
   $('#btnInicio').onclick = () => {
     guardar(true);
     // vuelve directo al Rincón de juegos, sin pasar por la bienvenida
@@ -5615,7 +5770,6 @@ function conectarUI() {
     $$('#regFiltros .rf').forEach(x => x.classList.toggle('activa', x === b));
     pintarRegistro();
   });
-  $$('#navMovil button').forEach(b => b.onclick = () => abrirPanelMovil(b.dataset.movil));
 
   $('#modalFondo').addEventListener('click', ev => { if (ev.target.id === 'modalFondo') cerrarModal(); });
 
@@ -5630,8 +5784,8 @@ function conectarUI() {
         estado: ($('#herbEstado') || {}).value || '',
         rasgo: ($('#herbRasgo') || {}).value || '',
       };
-      pintarVista();
-      const c = $('#herbTexto'); if (c) { c.focus(); c.selectionStart = c.value.length; }
+      herbTope = HERB_PASO;
+      pintarVista();              // sin devolver el foco al texto: en el teléfono abría el teclado
     }
     if (t.id === 'selTema') { E.ajustes.tema = t.value; tocar(); aplicarAmbiente(); }
     if (t.id === 'forzarLocus') {
@@ -5649,6 +5803,7 @@ function conectarUI() {
     const t = ev.target;
     if (t.id === 'herbTexto') {
       filtroHerb.texto = t.value;
+      herbTope = HERB_PASO;
       clearTimeout(t._tm);
       t._tm = setTimeout(() => { pintarVista(); const c = $('#herbTexto'); if (c) { c.focus(); c.selectionStart = c.value.length; } }, 260);
     }
@@ -5661,7 +5816,8 @@ function conectarUI() {
   // Tooltips
   document.addEventListener('mouseover', ev => {
     const el = ev.target.closest('[data-tip]');
-    if (el) mostrarTip(el); else ocultarTip();
+    // en el teléfono las tarjetas ya traen su descripción: el globo solo sirve en la ficha de genes
+    if (el && (!esHoja() || el.classList.contains('gen-fila'))) mostrarTip(el); else ocultarTip();
   });
   document.addEventListener('mouseout', ev => { if (ev.target.closest('[data-tip]')) ocultarTip(); });
   window.addEventListener('scroll', ocultarTip, true);
@@ -5670,7 +5826,7 @@ function conectarUI() {
   document.addEventListener('keydown', ev => {
     if (ev.target.matches('input,textarea,select')) return;
     const k = ev.key.toLowerCase();
-    if (k === 'escape') { cerrarModal(); sel = null; pintarDetalle(); pintarInventario(); }
+    if (k === 'escape') { cerrarModal(); cerrarHojas(); sel = null; pintarDetalle(); pintarInventario(); refrescarParcelas(); }
     if (k === 'r') regarTodo();
     if (k === 'c') cosecharTodo();
     if (k === 'l') irVista('laboratorio');
@@ -5693,13 +5849,31 @@ function conectarUI() {
   });
 }
 
+/** Las hojas se cierran arrastrando la cabeza hacia abajo. */
+function arrastrarHojas() {
+  [['#panelIzq'], ['#panelDer'], ['#hojaMas'], ['#registro']].forEach(([q]) => {
+    const hoja = $(q), asa = $('.hoja-asa', hoja);
+    let y0 = null, dy = 0;
+    asa.addEventListener('pointerdown', ev => { if (!esHoja() && q !== '#hojaMas' || ev.target.closest('button')) return; y0 = ev.clientY; dy = 0; asa.setPointerCapture(ev.pointerId); hoja.style.transition = 'none'; });
+    asa.addEventListener('pointermove', ev => { if (y0 === null) return; dy = Math.max(0, ev.clientY - y0); hoja.style.transform = `translateY(${dy}px)`; });
+    const soltar = () => { if (y0 === null) return; y0 = null; hoja.style.transition = hoja.style.transform = ''; if (dy > 70) cerrarHojas(); };
+    asa.addEventListener('pointerup', soltar);
+    asa.addEventListener('pointercancel', soltar);
+  });
+}
+
 /* ---------- Bucle principal ---------- */
 let ultimoReal = 0, acumUI = 0, acumGuardado = 0, acumLogros = 0, acumAmbiente = 0, acumNube = 0;
 /* El bucle no necesita 60 fps: es un juego de plantas que crecen en minutos.
    Limitarlo baja muchísimo el trabajo de GPU y el calentamiento del teléfono. */
 function fpsObjetivo() {
   if (!E || E.ajustes.ahorro) return 12;
+  if (!cieloALaVista()) return 8;      // solo corre la simulación
   return esMovil() ? 24 : 40;
+}
+/** En el teléfono el cielo y la lluvia se ven solo en el jardín, sin ventanas encima. */
+function cieloALaVista() {
+  return !esHoja() || (vistaActual === 'invernadero' && !/\babre-/.test(document.body.className) && !$('#modalFondo').classList.contains('abierto'));
 }
 function bucle() {
   requestAnimationFrame(bucle);
@@ -5724,14 +5898,14 @@ function bucle() {
   }
 
   if (dt > 0) motorTick(dt);
-  Fondo.paso(Math.min(dt, 90));
+  if (cieloALaVista()) Fondo.paso(Math.min(dt, 90));
 
   acumUI += dt;
   if (acumUI > (esMovil() ? 420 : 250)) {
     acumUI = 0;
     pintarTop();
     if (vistaActual === 'invernadero') refrescarParcelas();
-    if (sel && sel.tipo === 'parcela') pintarDetalle();
+    if (!esHoja() || document.body.classList.contains('abre-der')) refrescarDetalle();
   }
   acumAmbiente += dt;
   if (acumAmbiente > 2500) { acumAmbiente = 0; aplicarAmbiente(); }
@@ -5758,6 +5932,7 @@ function arrancar() {
   E.stats.secretos = Object.keys(E.herbario).filter(k => k.startsWith('sec-')).length;
 
   document.body.classList.toggle('ahorro', !!E.ajustes.ahorro);
+  if (window.innerHeight < 860) document.body.classList.add('log-cerrado');   // en un notebook la bitácora le quitaba una cama al jardín
   Fondo.iniciar();
   conectarUI();
   actualizarBotonSonido();
