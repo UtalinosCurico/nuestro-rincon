@@ -2,17 +2,21 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f3efe3">
 <meta name="description" content="Invernadero de Nuestro Rincón: cruza flores, descubre genética y completa la colección botánica.">
 <title>Invernadero · Nuestro Rincón</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🌷%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="/assets/icons/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@300;400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=40">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
-<body>
+<body data-vista="invernadero">
 
 <!-- ============ FONDO ANIMADO ============ -->
 <div class="escena" id="escena" aria-hidden="true">
@@ -37,54 +41,27 @@
 
 <!-- ============ CARGA ============ -->
 <div class="pantalla-carga" id="pantallaCarga">
-  <div class="carga-maceta">🌱</div>
+  <div class="carga-maceta" data-ico="patio"></div>
   <h1 class="carga-tit">Invernadero</h1>
   <p class="carga-sub">de Nuestro Rincón</p>
   <div class="carga-barra"><i></i></div>
 </div>
 
-<!-- ============ BARRA SUPERIOR ============ -->
-<header class="barra-top vidrio" id="barraTop">
-  <button class="marca" id="btnInicio" title="Volver a Nuestro Rincón">
-    <span class="marca-icono">🌷</span>
-    <span class="marca-txt">Invernadero</span>
+<!-- ============ ENCABEZADO: volver, nivel y monedas ============ -->
+<header class="barra-top" id="barraTop">
+  <button class="cab-volver" id="btnInicio" data-ico="volver" aria-label="Volver a los juegos"></button>
+  <button class="cab-nivel" id="btnNivel" aria-label="Tu nivel">
+    <span class="nivel-anillo" id="anilloNivel"><b id="valNivel">1</b></span>
+    <span class="cab-txt"><b>Invernadero</b><small id="subTop">Día 1</small></span>
   </button>
-
-  <div class="top-stats">
-    <div class="stat stat-oro" id="statOro" title="Monedas">
-      <span class="stat-ico">🪙</span>
-      <span class="stat-val" id="valOro">0</span>
-    </div>
-    <div class="stat stat-gema" id="statGema" title="Polen dorado — moneda rara">
-      <span class="stat-ico">✨</span>
-      <span class="stat-val" id="valGema">0</span>
-    </div>
-    <div class="stat stat-ciencia" id="statCiencia" title="Puntos de investigación">
-      <span class="stat-ico">🔬</span>
-      <span class="stat-val" id="valCiencia">0</span>
-    </div>
-    <div class="stat stat-espora" id="statEspora" title="Esporas — moneda del legado, no se pierde al trasplantar" style="display:none">
-      <span class="stat-ico">✿</span>
-      <span class="stat-val" id="valEspora">0</span>
-    </div>
-    <div class="stat stat-nivel" id="statNivel" title="Nivel y experiencia">
-      <span class="nivel-globo" id="valNivel">1</span>
-      <div class="xp-mini"><i id="barraXP"></i></div>
-      <span class="xp-txt" id="txtXP">0/100</span>
-    </div>
+  <div class="cab-monedas">
+    <button class="chip-dinero" id="statOro" data-ico="moneda" data-ir="mercado" aria-label="Monedas. Ir al mercado"><b id="valOro">0</b></button>
+    <button class="chip-dinero" id="statGema" data-ico="polen" data-moneda="polen" aria-label="Polen dorado"><b id="valGema">0</b></button>
+    <button class="chip-dinero" id="statEspora" data-ico="espora" data-ir="legado" aria-label="Esporas. Ir al legado" hidden><b id="valEspora">0</b></button>
   </div>
-
-  <div class="top-mundo">
-    <div class="mundo-chip" id="chipEstacion" title="Estación"><span>🌸</span><b>Primavera</b></div>
-    <div class="mundo-chip" id="chipDia" title="Día"><span>📅</span><b>Día 1</b></div>
-    <div class="mundo-chip" id="chipClima" title="Clima"><span>☀️</span><b>Soleado</b></div>
-    <div class="mundo-chip reloj" id="chipHora" title="Hora del invernadero"><span>🕐</span><b>08:00</b></div>
-  </div>
-
-  <div class="top-botones">
-    <button class="ico-btn" id="btnSonido" title="Audio" aria-label="Audio">🔊</button>
-    <button class="ico-btn" id="btnAjustes" title="Ajustes" aria-label="Ajustes">⚙️</button>
-    <button class="ico-btn solo-movil" id="btnMenuMovil" title="Menú" aria-label="Menú">☰</button>
+  <div class="cab-escritorio">
+    <button class="ico-btn" id="btnSonido" aria-label="Audio"></button>
+    <button class="ico-btn" id="btnAjustes" data-ico="engranaje" aria-label="Ajustes"></button>
   </div>
 </header>
 
@@ -92,7 +69,8 @@
 <div class="tablero" id="tablero">
 
   <!-- ---------- IZQUIERDA ---------- -->
-  <aside class="panel panel-izq" id="panelIzq">
+  <aside class="panel panel-izq" id="panelIzq" aria-label="Tu bolsa">
+    <div class="hoja-asa"><b>Tu bolsa</b><button class="hoja-cerrar" data-cerrar-hoja data-ico="cerrar" aria-label="Cerrar la bolsa"></button></div>
     <div class="panel-tabs" role="tablist">
       <button class="ptab activa" data-inv="semillas" role="tab">Semillas</button>
       <button class="ptab" data-inv="plantas" role="tab">Flores</button>
@@ -101,10 +79,10 @@
     <div class="panel-busca">
       <input type="search" id="buscaInv" placeholder="Buscar…" aria-label="Buscar en el inventario">
       <select id="ordenInv" aria-label="Ordenar">
-        <option value="rareza">Rareza</option>
+        <option value="rareza">Más raras</option>
         <option value="nombre">Nombre</option>
-        <option value="precio">Precio</option>
-        <option value="nuevo">Recientes</option>
+        <option value="precio">Más caras</option>
+        <option value="nuevo">Más nuevas</option>
       </select>
     </div>
     <div class="panel-cuerpo" id="cuerpoInv"></div>
@@ -116,46 +94,39 @@
 
   <!-- ---------- CENTRO ---------- -->
   <main class="centro" id="centro">
-    <nav class="nav-vistas" id="navVistas">
-      <button class="nav-btn activa" data-vista="invernadero"><span>🪴</span><b>Invernadero</b></button>
-      <button class="nav-btn" data-vista="laboratorio"><span>🧬</span><b>Laboratorio</b></button>
-      <button class="nav-btn" data-vista="mercado"><span>🛒</span><b>Mercado</b></button>
-      <button class="nav-btn" data-vista="investigacion"><span>🔬</span><b>Investigación</b></button>
-      <button class="nav-btn" data-vista="equipo"><span>👥</span><b>Equipo</b></button>
-      <button class="nav-btn" data-vista="misiones"><span>📜</span><b>Misiones</b></button>
-      <button class="nav-btn" data-vista="decoracion"><span>🏮</span><b>Decoración</b></button>
-      <button class="nav-btn" data-vista="enciclopedia"><span>📖</span><b>Herbario</b></button>
-      <button class="nav-btn" data-vista="logros"><span>🏆</span><b>Logros</b></button>
-      <button class="nav-btn" data-vista="vitrina"><span>🏅</span><b>Vitrina</b></button>
-      <button class="nav-btn" data-vista="legado"><span>🌰</span><b>Legado</b></button>
-      <button class="nav-btn" data-vista="juntos"><span>💌</span><b>Juntos</b></button>
+    <nav class="nav-vistas" id="navVistas" aria-label="Partes del invernadero">
+      <button class="nav-btn activa" data-vista="invernadero" data-ico="brote"><b>Jardín</b></button>
+      <button class="nav-btn" data-vista="laboratorio" data-ico="adn"><b>Laboratorio</b></button>
+      <button class="nav-btn" data-vista="mercado" data-ico="mercado"><b>Mercado</b></button>
+      <button class="nav-btn" data-vista="misiones" data-ico="pergamino"><b>Misiones</b></button>
+      <button class="nav-btn" data-vista="enciclopedia" data-ico="libro"><b>Herbario</b></button>
+      <button class="nav-btn" data-vista="investigacion" data-ico="ciencia"><b>Investigación</b></button>
+      <button class="nav-btn" data-vista="equipo" data-ico="equipo"><b>Equipo</b></button>
+      <button class="nav-btn" data-vista="decoracion" data-ico="farol"><b>Decoración</b></button>
+      <button class="nav-btn" data-vista="juntos" data-ico="carta"><b>Juntos</b></button>
+      <button class="nav-btn" data-vista="vitrina" data-ico="medalla"><b>Vitrina</b></button>
+      <button class="nav-btn" data-vista="logros" data-ico="copa"><b>Logros</b></button>
+      <button class="nav-btn" data-vista="legado" data-ico="bellota"><b>Legado</b></button>
     </nav>
 
     <div class="vistas" id="vistas">
-      <!-- INVERNADERO -->
+      <!-- JARDÍN: techo de vidrio, repisa, camas de cultivo y faena -->
       <section class="vista activa" id="vistaInvernadero">
-        <div class="inv-cabecera vidrio">
-          <div class="inv-titulo">
-            <h2 id="tituloInvernadero">Invernadero</h2>
-            <p id="subInvernadero">Toca una parcela para plantar</p>
+        <div class="invernaculo" id="invernaculo">
+          <div class="techo" id="techo"></div>
+          <div class="alero">
+            <button class="chip-clima" id="chipClima" aria-label="El clima de hoy"></button>
+            <button class="chip-clima urgente" id="btnCrisis" data-ver-crisis hidden></button>
           </div>
-          <div class="inv-acciones">
-            <button class="btn btn-suave" id="btnRegarTodo">💧 Regar todo</button>
-            <button class="btn btn-suave" id="btnCosecharTodo">🧺 Cosechar todo</button>
-            <button class="btn btn-suave" id="btnDespejar">📦 Despejar</button>
-            <button class="btn btn-rojo urgente" id="btnCrisis" data-ver-crisis style="display:none">⚠️ Hay que decidir</button>
-            <button class="btn btn-oro" id="btnAmpliar">＋ Ampliar</button>
-          </div>
+          <div class="repisa" id="decoEstante" hidden></div>
+          <div class="camas" id="parcelas"></div>
         </div>
-        <div class="deco-estante" id="decoEstante"></div>
-        <div class="parcelas" id="parcelas"></div>
-        <div class="inv-pie vidrio">
-          <div class="pie-dato"><span>🌡️</span><b id="datoTemp">22°</b><small>clima</small></div>
-          <div class="pie-dato"><span>💧</span><b id="datoRiego">Manual</b><small>riego</small></div>
-          <div class="pie-dato"><span>🌱</span><b id="datoSuelo">Tierra simple</b><small>suelo</small></div>
-          <div class="pie-dato"><span>💡</span><b id="datoLuz">Natural</b><small>luz</small></div>
-          <div class="pie-dato"><span>⚡</span><b id="datoVel">×1.00</b><small>crecimiento</small></div>
+        <div class="faena" id="faena">
+          <button class="btn-faena agua" id="btnRegarTodo"></button>
+          <button class="btn-faena principal" id="btnPrincipal"></button>
+          <button class="btn-faena" id="btnDespejar" hidden></button>
         </div>
+        <div class="faena sembrar" id="barraSembrar" hidden></div>
       </section>
 
       <!-- LABORATORIO -->
@@ -184,16 +155,18 @@
   </main>
 
   <!-- ---------- DERECHA ---------- -->
-  <aside class="panel panel-der" id="panelDer">
+  <aside class="panel panel-der" id="panelDer" aria-label="Ficha">
+    <div class="hoja-asa"><b></b><button class="hoja-cerrar" data-cerrar-hoja data-ico="cerrar" aria-label="Cerrar la ficha"></button></div>
     <div class="panel-cuerpo" id="cuerpoDetalle"></div>
   </aside>
 </div>
 
-<!-- ============ REGISTRO INFERIOR ============ -->
-<footer class="registro vidrio" id="registro">
-  <button class="reg-toggle" id="regToggle" title="Mostrar/ocultar registro">▾</button>
+<!-- ============ BITÁCORA ============ -->
+<footer class="registro vidrio" id="registro" aria-label="Bitácora">
+  <button class="reg-toggle" id="regToggle" aria-label="Mostrar u ocultar la bitácora">▾</button>
+  <div class="hoja-asa"><b>Bitácora</b><button class="hoja-cerrar" data-cerrar-hoja data-ico="cerrar" aria-label="Cerrar la bitácora"></button></div>
   <div class="reg-cabecera">
-    <span class="reg-tit">📋 Bitácora</span>
+    <span class="reg-tit">Bitácora</span>
     <div class="reg-filtros" id="regFiltros">
       <button class="rf activa" data-f="todo">Todo</button>
       <button class="rf" data-f="cosecha">Cosecha</button>
@@ -211,14 +184,23 @@
 <div class="modal-fondo" id="modalFondo"><div class="modal vidrio" id="modal"></div></div>
 <div class="tooltip" id="tooltip" role="tooltip"></div>
 
-<nav class="nav-movil vidrio" id="navMovil">
-  <button data-movil="izq"><span>🎒</span><b>Bolsa</b></button>
-  <button class="activa" data-movil="centro"><span>🪴</span><b>Juego</b></button>
-  <button data-movil="der"><span>🔍</span><b>Detalle</b></button>
-  <button data-movil="log"><span>📋</span><b>Bitácora</b></button>
+<div class="velo" id="velo" data-cerrar-hoja></div>
+<section class="hoja-mas" id="hojaMas" aria-label="Más partes del invernadero">
+  <div class="hoja-asa"><b>Más del invernadero</b><button class="hoja-cerrar" data-cerrar-hoja data-ico="cerrar" aria-label="Cerrar"></button></div>
+  <div class="mas-rejilla" id="masRejilla"></div>
+</section>
+
+<nav class="nav-movil" id="navMovil" aria-label="Partes del invernadero">
+  <button class="activa" data-ir="invernadero" data-ico="brote"><b>Jardín</b></button>
+  <button data-hoja="izq" data-ico="canasto"><b>Bolsa</b></button>
+  <button data-ir="laboratorio" data-ico="adn"><b>Laboratorio</b></button>
+  <button data-ir="mercado" data-ico="mercado"><b>Mercado</b></button>
+  <button data-hoja="mas" data-ico="mas"><b>Más</b></button>
 </nav>
 
-<script src="../comun/nube.js?v=40"></script>
-<script src="script.js?v=40"></script>
+<script src="../comun/nube.js?v=41"></script>
+<script src="iconos.js?v=41"></script>
+<script src="script.js?v=41"></script>
+<script src="jardin.js?v=41"></script>
 </body>
 </html>
